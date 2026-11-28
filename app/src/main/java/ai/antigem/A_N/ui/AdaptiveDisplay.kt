@@ -30,7 +30,10 @@ object AdaptiveDisplay {
             } else {
                 floatArrayOf(display.refreshRate)
             }
-            val target = supported.maxOrNull() ?: display.refreshRate
+            val fastest = supported.maxOrNull() ?: display.refreshRate
+            // Stable 60Hz frame pacing looks smoother than forcing a 120Hz
+            // panel that the GPU cannot consistently feed (which causes jank).
+            val target = if (fastest > 0f) minOf(fastest, 60f) else 0f
             if (target <= 0f) return
             window.attributes = window.attributes.apply {
                 preferredRefreshRate = target

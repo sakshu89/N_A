@@ -122,11 +122,15 @@ fun HomeScreen(
                     .clickable { avatarFullscreen = true }
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    AvatarView(
-                        state = avatarState.name,
-                        voiceLevel = voiceLevel,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    if (avatarFullscreen) {
+                        Box(modifier = Modifier.fillMaxWidth().background(SurfaceElevated))
+                    } else {
+                        AvatarView(
+                            state = avatarState.name,
+                            voiceLevel = voiceLevel,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     Row(
                         modifier = Modifier
                             .align(Alignment.BottomStart)

@@ -8,6 +8,7 @@
  */
 (function () {
   'use strict';
+  try {
 
   var THREE_NS = window.THREE;
   if (!THREE_NS) { console.error('[A_N avatar] three.js missing'); return; }
@@ -19,9 +20,9 @@
   // Quality tiers — graceful scaling for weaker devices
   // ---------------------------------------------------------------------
   var TIERS = {
-    low:    { particles: 3200,  dust: 180, rings: 2, pixel: 1.0, aa: false, seg: 10 },
-    medium: { particles: 8200,  dust: 420, rings: 3, pixel: 1.5, aa: true,  seg: 14 },
-    high:   { particles: 17000, dust: 900, rings: 5, pixel: 2.0, aa: true,  seg: 20 }
+    low:    { particles: 1400, dust: 90,  rings: 2, pixel: 1.0,  aa: false, seg: 8 },
+    medium: { particles: 3800, dust: 220, rings: 3, pixel: 1.25, aa: false, seg: 12 },
+    high:   { particles: 8000, dust: 450, rings: 4, pixel: 1.5,  aa: true,  seg: 16 }
   };
 
   function guessTier() {
@@ -615,4 +616,11 @@
     window.AvatarBridge.onReady(stateName, qualityName);
   }
   document.dispatchEvent(new CustomEvent('an-avatar-ready', { detail: { state: stateName, quality: qualityName } }));
+  } catch (err) {
+    var d = document.createElement('div');
+    d.style.cssText = 'position:fixed;top:8px;left:8px;right:8px;color:#ff9a9a;font:11px monospace;background:#220000;padding:6px;z-index:99';
+    d.textContent = 'Avatar error: ' + (err && err.message ? err.message : err);
+    document.body.appendChild(d);
+    console.error('[A_N avatar]', err);
+  }
 })();

@@ -33,6 +33,7 @@ class DesktopAvatar : JFXPanel() {
                         ready = true
                         pending.forEach { execute(it) }
                         pending.clear()
+                        execute("window.A_N_Avatar && window.A_N_Avatar.setQuality('medium')")
                     }
                 }
                 engine?.load(url)
