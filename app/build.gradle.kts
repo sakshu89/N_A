@@ -71,7 +71,9 @@ dependencies {
     implementation("androidx.compose.material3:material3:1.1.0")
 
     // On-device LLM inference (LiteRT / MediaPipe). Real model execution.
-    implementation("com.google.mediapipe:tasks-genai:0.10.24")
+    // NOTE: 0.10.28 ships Java-8 bytecode; 0.10.24/25/27 ship class file
+    // version 65 which AGP 7.4.2's D8 cannot dex on the CI toolchain.
+    implementation("com.google.mediapipe:tasks-genai:0.10.28")
 
     // Offline text recognition (OCR) for the Vision tab.
     implementation("com.google.mlkit:text-recognition:16.0.0")

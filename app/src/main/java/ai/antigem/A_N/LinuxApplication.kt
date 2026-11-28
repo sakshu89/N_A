@@ -43,9 +43,9 @@ class LinuxApplication : Application() {
 
     // Lazily created so every screen can rely on them, even if a later
     // initialization step fails.
-    private val dependencyManager: DependencyManager by lazy { DependencyManager(this) }
-    private val llmEngine: LocalLlmEngine by lazy { LocalLlmEngine(this, dependencyManager) }
-    private val ocrEngine: OcrEngine by lazy { OcrEngine() }
+    private val _dependencyManager: DependencyManager by lazy { DependencyManager(this) }
+    private val _llmEngine: LocalLlmEngine by lazy { LocalLlmEngine(this, _dependencyManager) }
+    private val _ocrEngine: OcrEngine by lazy { OcrEngine() }
 
     private var isInitialized = false
 
@@ -153,9 +153,9 @@ class LinuxApplication : Application() {
     fun getSecurityManager(): SecurityManager = securityManager
     fun getWebDiscovery(): WebDiscoveryEngine = webDiscovery
     fun getAutomationEngine(): AutomationEngine = automationEngine
-    fun getDependencyManager(): DependencyManager = dependencyManager
-    fun getLlmEngine(): LocalLlmEngine = llmEngine
-    fun getOcrEngine(): OcrEngine = ocrEngine
+    fun getDependencyManager(): DependencyManager = _dependencyManager
+    fun getLlmEngine(): LocalLlmEngine = _llmEngine
+    fun getOcrEngine(): OcrEngine = _ocrEngine
     fun isInitialized(): Boolean = isInitialized
 
     override fun onTrimMemory(level: Int) {
@@ -163,7 +163,7 @@ class LinuxApplication : Application() {
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
             // Release the model instead of being killed by the system.
             try {
-                llmEngine.unload()
+                _llmEngine.unload()
             } catch (_: Exception) {
             }
         }
