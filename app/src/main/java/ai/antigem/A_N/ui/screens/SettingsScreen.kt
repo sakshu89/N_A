@@ -20,6 +20,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -43,6 +46,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
     val collaboration by viewModel.collaboration.collectAsState()
     val avatarQuality by AvatarSettings.quality.collectAsState()
     val stats by viewModel.deviceStats.collectAsState()
+    var shizukuStatus by remember { mutableStateOf(viewModel.shizukuStatus()) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -160,6 +164,40 @@ fun SettingsScreen(viewModel: MainViewModel) {
                         )
                     )
                 }
+            }
+        }
+
+        item {
+            AppCard {
+                Text(
+                    text = "Shell control (Shizuku)",
+                    color = TextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(text = shizukuStatus, color = TextSecondary, fontSize = 11.sp)
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            viewModel.requestShizuku()
+                            shizukuStatus = viewModel.shizukuStatus()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = NeonPurple)
+                    ) {
+                        Text("Grant access", color = TextPrimary, fontSize = 12.sp)
+                    }
+                    OutlinedButton(onClick = { shizukuStatus = viewModel.shizukuStatus() }) {
+                        Text("Refresh", color = TextSecondary, fontSize = 12.sp)
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Add a slot with action 'shell' to run any shell command by voice.",
+                    color = TextMuted,
+                    fontSize = 10.sp
+                )
             }
         }
 

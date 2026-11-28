@@ -19,6 +19,7 @@ import ai.antigem.A_N.deps.AiComponent
 import ai.antigem.A_N.memory.LongTermMemory
 import ai.antigem.A_N.service.ANNotificationListener
 import ai.antigem.A_N.service.ANTileService
+import ai.antigem.A_N.shizuku.ShizukuBridge
 import android.os.PowerManager
 import ai.antigem.A_N.language.IndianLanguages
 import ai.antigem.A_N.deps.DependencyManager
@@ -745,6 +746,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun readNotifications(): String = ANNotificationListener.recent()
 
+    fun shizukuStatus(): String = ShizukuBridge.status()
+
+    fun requestShizuku() = ShizukuBridge.requestPermission()
+
+    fun runShell(command: String): String {
+        val out = ShizukuBridge.run(command)
+        log("Shell: $command", "🐚")
+        return out
+    }
+
     fun setWakeWord(enabled: Boolean) {
         _wakeWord.value = enabled
         listeningForWake = enabled
@@ -907,6 +918,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             "read_notifications" -> {
                 _toolOutput.value = readNotifications()
+            }
+            "shell" -> {
+                _toolOutput.value = runShell(slot.params)
             }
             else -> _error.value = "Unknown slot action: ${slot.action}"
         }

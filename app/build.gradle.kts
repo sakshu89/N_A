@@ -99,5 +99,9 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
 
+    // Shizuku: user-granted ADB shell access for powerful Android control.
+    implementation("dev.rikka.shizuku:api:12.2.0")
+    implementation("dev.rikka.shizuku:provider:12.2.0")
+
     testImplementation("junit:junit:4.13.2")
 }
