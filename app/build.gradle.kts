@@ -17,7 +17,7 @@ android {
         ndk {
             // MediaPipe ships native libraries; keep the APK to the ABIs phones
             // and emulators actually use.
-            abiFilters += listOf("arm64-v8a", "x86_64")
+            abiFilters += listOf("arm64-v8a")
         }
     }
 
@@ -25,6 +25,12 @@ android {
     sourceSets {
         getByName("main") {
             assets.srcDirs("$rootDir/avatar", "$rootDir/mobile-assets")
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path("src/main/cpp/CMakeLists.txt")
         }
     }
 

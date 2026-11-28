@@ -97,7 +97,37 @@ object ModelCatalog {
         requiredFor = "A_N speaking replies"
     )
 
-    val ALL: List<AiComponent> = listOf(CHAT_MODEL, OCR, SPEECH_INPUT, SPEECH_OUTPUT)
+    /** Cactus Needle 3 — tiny on-device tool-calling / extraction model (2-bit). */
+    val NEEDLE3 = AiComponent(
+        id = "cactus-needle3",
+        name = "Cactus Needle 3",
+        role = "Tool-calling worker",
+        description = "8-29 MB model specialised for tool calls, structured extraction and embeddings. Runs in the shared Cactus engine.",
+        kind = ComponentKind.DOWNLOAD,
+        sizeBytes = 35_335_380L,
+        fileName = "needle3.cact",
+        url = "https://huggingface.co/Cactus-Compute/needle3/resolve/main/needle3.cact",
+        license = "Apache-2.0",
+        icon = "🪡",
+        requiredFor = "Collaboration engine"
+    )
+
+    /** Cactus Mirage — 22 MB on-device vision-language model (2-bit). */
+    val MIRAGE = AiComponent(
+        id = "cactus-mirage",
+        name = "Cactus Mirage",
+        role = "Vision worker",
+        description = "22 MB vision model: scene description, objects, OCR and structured JSON in one pass. Runs in the shared Cactus engine.",
+        kind = ComponentKind.DOWNLOAD,
+        sizeBytes = 21_611_043L,
+        fileName = "mirage.cact",
+        url = "https://huggingface.co/Cactus-Compute/mirage/resolve/main/mirage.cact",
+        license = "Apache-2.0",
+        icon = "👁️",
+        requiredFor = "Camera mode / vision"
+    )
+
+    val ALL: List<AiComponent> = listOf(CHAT_MODEL, NEEDLE3, MIRAGE, OCR, SPEECH_INPUT, SPEECH_OUTPUT)
 
     fun byId(id: String): AiComponent? = ALL.firstOrNull { it.id == id }
 }

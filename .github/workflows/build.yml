@@ -25,7 +25,7 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-33 build-tools;33.0.2'
+          packages: 'platform-tools platforms;android-33 build-tools;33.0.2 ndk;25.2.9519653 cmake;3.22.1'
           accept-android-sdk-licenses: true
 
       - name: Grant execute permission for gradlew
@@ -64,7 +64,7 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-33 build-tools;33.0.2'
+          packages: 'platform-tools platforms;android-33 build-tools;33.0.2 ndk;25.2.9519653 cmake;3.22.1'
           accept-android-sdk-licenses: true
 
       - name: Install packaging tools
@@ -116,7 +116,7 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-33 build-tools;33.0.2'
+          packages: 'platform-tools platforms;android-33 build-tools;33.0.2 ndk;25.2.9519653 cmake;3.22.1'
           accept-android-sdk-licenses: true
 
       - name: Ensure WiX Toolset

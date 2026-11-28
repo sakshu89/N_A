@@ -14,6 +14,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ai.antigem.A_N.LinuxApplication
 import ai.antigem.A_N.avatar.AvatarSettings
+import ai.antigem.A_N.cactus.CactusEngine
 import ai.antigem.A_N.deps.AiComponent
 import ai.antigem.A_N.deps.DependencyManager
 import ai.antigem.A_N.deps.InstallState
@@ -99,6 +100,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val handsFree: StateFlow<Boolean> = _handsFree.asStateFlow()
     private val _replyLocale = MutableStateFlow("en-IN")
     val replyLocale: StateFlow<String> = _replyLocale.asStateFlow()
+    private val _collaboration = MutableStateFlow(false)
+    val collaboration: StateFlow<Boolean> = _collaboration.asStateFlow()
     private val _wakeWord = MutableStateFlow(false)
     val wakeWord: StateFlow<Boolean> = _wakeWord.asStateFlow()
     private var listeningForWake = false
@@ -185,6 +188,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         AvatarSettings.init(context)
+        CactusEngine.DependencyManagerHolder.instance = dependencies
         val prefs = context.getSharedPreferences("a_n_settings", Context.MODE_PRIVATE)
         _ttsEnabled.value = prefs.getBoolean("tts_enabled", false)
         tts.onSpeechStart = {
@@ -267,6 +271,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         generationJob = viewModelScope.launch {
             try {
+                val bossResult = bossAnswer(text)
+                if (bossResult != null) {
+                    finishMessage(assistantId, bossResult, MessageStatus.Done)
+                    log("Boss dispatched to Cactus workers", "🪡")
+                    if (_handsFree.value) handsFreeVoice.speak(bossResult, _replyLocale.value)
+                    return@launch
+                }
                 val answer = llm.reply(text) { delta ->
                     appendToMessage(assistantId, delta)
                     if (!firstTokenSeen) {
@@ -655,6 +666,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
         }
         return file.absolutePath
+    }
+
+    fun setCollaboration(enabled: Boolean) {
+        _collaboration.value = enabled
+        if (enabled) {
+            CactusEngine.load(dependencies, CactusEngine.toolsJson(app.getToolRegistry().getAllTools().map { it.name }))
+            if (!CactusEngine.isReady()) {
+                _error.value = "Cactus workers are not installed. Open the AI tab and install Cactus Needle 3 and Mirage."
+            }
+        }
+        log(if (enabled) "Needle 3 + Mirage collaboration on" else "Collaboration off", "🪡")
+    }
+
+    private suspend fun bossAnswer(text: String): String? {
+        if (!_collaboration.value || !CactusEngine.isReady()) return null
+        val tools = app.getToolRegistry().getAllTools().map { it.name }
+        val json = CactusEngine.toolCall(text, CactusEngine.toolsJson(tools))
+        return try {
+            val obj = org.json.JSONObject(json)
+            val tool = obj.optString("tool", "").ifBlank { obj.optString("name", "") }
+            if (tool.isNotBlank()) {
+                val result = app.getToolRegistry().executeTool(tool, emptyMap())
+                if (result.success) "Ran $tool: ${result.data}" else "Tool failed: ${result.error}"
+            } else {
+                json
+            }
+        } catch (_: Exception) {
+            json
+        }
     }
 
     fun setWakeWord(enabled: Boolean) {
