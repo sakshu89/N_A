@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(cactus_jni)
 
-add_library(cactus_jni SHARED cactus_jni.cpp)
+add_library(cactus_jni SHARED cactus_jni.cpp cxx_stubs.cpp)
 
 add_library(cactus STATIC IMPORTED)
 set_target_properties(cactus PROPERTIES
