@@ -15,6 +15,8 @@ data class ReleaseInfo(val tag: String, val url: String, val size: Long, val not
 /**
  * In-app updater. Only trusts this project's GitHub releases, verifies the APK
  * is a real ZIP before install, and never installs without the user's toggle.
+ * Packages are installed with `pm install -r` (or the system installer with a
+ * matching signature) so all existing user data is preserved.
  */
 class UpdateManager(private val context: Context) {
 

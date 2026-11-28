@@ -355,7 +355,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(text = "Auto-check for updates", color = TextPrimary, fontSize = 13.sp)
                         Text(
-                            text = "Downloads new builds from our GitHub releases",
+                            text = "Your chats, models, slots and settings are preserved",
                             color = TextSecondary,
                             fontSize = 11.sp
                         )

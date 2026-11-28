@@ -51,7 +51,21 @@ android {
         jvmTarget = "1.8"
     }
 
+    signingConfigs {
+        getByName("debug") {
+            // Checked-in debug key: every CI build has the SAME signature, so
+            // in-app updates with `pm install -r` preserve all user data.
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(
