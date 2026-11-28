@@ -18,7 +18,12 @@ It runs entirely on-device without requiring paid APIs.
 - **Automation Engine**: Task execution with retry, rollback, and emergency stop
 - **Acceleration Manager**: CPU/GPU/NPU detection and backend benchmarking
 
-## Building (All Operating Systems)
+## Building the Android APK (Linux & Windows)
+
+A_N is an **Android application**, so the runnable artifact is an `.apk`.
+Linux and Windows are supported as build machines (see below); they produce the
+same Android APK. Native `.deb` / `.exe` desktop builds are not produced by this
+Android project.
 
 ### Prerequisites
 
@@ -39,18 +44,6 @@ It runs entirely on-device without requiring paid APIs.
 3. Open the project in Android Studio
 4. Sync Gradle (File → Sync Project with Gradle Files)
 5. Run on device/emulator: Run → Run 'app'
-
-### macOS
-
-1. Install [Android Studio](https://developer.android.com/studio)
-2. Clone this repository:
-   ```bash
-   git clone <repo-url> A_N
-   cd A_N
-   ```
-3. Open the project in Android Studio
-4. Sync Gradle
-5. Run on device/emulator
 
 ### Linux
 
