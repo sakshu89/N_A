@@ -19,6 +19,7 @@ import ai.antigem.A_N.deps.InstallState
 import ai.antigem.A_N.deps.ModelCatalog
 import ai.antigem.A_N.llm.LocalLlmEngine
 import ai.antigem.A_N.service.ANAccessibilityService
+import ai.antigem.A_N.ui.models.AvatarState
 import ai.antigem.A_N.ui.models.ChatMessage
 import ai.antigem.A_N.ui.models.ComponentUi
 import ai.antigem.A_N.ui.models.DeviceStats
@@ -71,6 +72,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isProcessing = MutableStateFlow(false)
     val isProcessing: StateFlow<Boolean> = _isProcessing.asStateFlow()
+
+    // ---- Avatar (driven only by N_A's existing assistant state) ----
+    private val _avatarState = MutableStateFlow(AvatarState.IDLE)
+    val avatarState: StateFlow<AvatarState> = _avatarState.asStateFlow()
+    private val _avatarVoiceLevel = MutableStateFlow(0f)
+    val avatarVoiceLevel: StateFlow<Float> = _avatarVoiceLevel.asStateFlow()
+    private val _extremeMode = MutableStateFlow(false)
+    val extremeMode: StateFlow<Boolean> = _extremeMode.asStateFlow()
+    private var firstTokenSeen = false
+    private var speakingNow = false
 
     // ---- Dependencies ----
     val components: StateFlow<List<ComponentUi>> = dependencies.states
@@ -134,6 +145,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         val prefs = context.getSharedPreferences("a_n_settings", Context.MODE_PRIVATE)
         _ttsEnabled.value = prefs.getBoolean("tts_enabled", false)
+        tts.onSpeechStart = {
+            speakingNow = true
+            _avatarVoiceLevel.value = 0.42f
+            applyAvatarState()
+        }
+        tts.onSpeechEnd = {
+            speakingNow = false
+            _avatarVoiceLevel.value = 0f
+            applyAvatarState()
+        }
         if (_ttsEnabled.value) tts.initialize()
 
         dependencies.refresh()
@@ -197,11 +218,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         )
         _isProcessing.value = true
+        firstTokenSeen = false
+        applyAvatarState()
 
         generationJob = viewModelScope.launch {
             try {
                 val answer = llm.reply(text) { delta ->
                     appendToMessage(assistantId, delta)
+                    if (!firstTokenSeen) {
+                        firstTokenSeen = true
+                        applyAvatarState()
+                    }
                 }
                 finishMessage(assistantId, answer.ifBlank { "…" }, MessageStatus.Done)
                 log("Answered a question", "💬")
@@ -214,6 +241,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             } finally {
                 _isProcessing.value = false
+                applyAvatarState()
             }
         }
     }
@@ -221,6 +249,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun stopGeneration() {
         llm.stop()
         _isProcessing.value = false
+        applyAvatarState()
     }
 
     fun newChat() {
@@ -305,20 +334,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             onFinal = { text ->
                 _voicePartial.value = ""
                 _voiceListening.value = false
+                applyAvatarState()
                 sendMessage(text)
             },
             onError = { message ->
                 _voicePartial.value = ""
                 _voiceListening.value = false
+                applyAvatarState()
                 _error.value = message
             }
         )
         _voiceListening.value = started
+        applyAvatarState()
     }
 
     fun stopVoice() {
         stt.stop()
         _voiceListening.value = false
+        applyAvatarState()
     }
 
     fun setTtsEnabled(enabled: Boolean) {
@@ -332,6 +365,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             tts.stop()
         }
+    }
+
+    /** User-controlled autonomous/extreme mode for the avatar. */
+    fun setExtremeMode(enabled: Boolean) {
+        _extremeMode.value = enabled
+        applyAvatarState()
+        log(if (enabled) "Extreme mode activated" else "Extreme mode off", "⚡")
+    }
+
+    /**
+     * Map N_A's existing events to avatar states. No separate chatbot, no new
+     * AI path — this only observes state already owned by the app.
+     */
+    private fun applyAvatarState() {
+        val next = when {
+            _extremeMode.value -> AvatarState.EXTREME
+            speakingNow -> AvatarState.SPEAKING
+            _voiceListening.value -> AvatarState.LISTENING
+            _isProcessing.value -> if (firstTokenSeen) AvatarState.PROCESSING else AvatarState.THINKING
+            else -> AvatarState.IDLE
+        }
+        if (next != _avatarState.value) _avatarState.value = next
     }
 
     private fun speak(text: String) {

@@ -7,6 +7,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 
 /**
@@ -139,6 +140,9 @@ class AndroidTts(private val context: Context) {
     private var tts: TextToSpeech? = null
     private var ready = false
     private var pending: String? = null
+    private var utteranceCount = 0
+    var onSpeechStart: (() -> Unit)? = null
+    var onSpeechEnd: (() -> Unit)? = null
 
     fun initialize(onReady: (Boolean) -> Unit = {}) {
         if (tts != null) {
@@ -150,6 +154,17 @@ class AndroidTts(private val context: Context) {
             if (ready) {
                 try {
                     tts?.language = Locale.getDefault()
+                    tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) {
+                            onSpeechStart?.invoke()
+                        }
+                        override fun onDone(utteranceId: String?) {
+                            onSpeechEnd?.invoke()
+                        }
+                        override fun onError(utteranceId: String?) {
+                            onSpeechEnd?.invoke()
+                        }
+                    })
                 } catch (_: Exception) {
                 }
                 pending?.let { speak(it) }
@@ -170,7 +185,11 @@ class AndroidTts(private val context: Context) {
         }
         try {
             engine.stop()
-            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "a_n_reply")
+            val id = "a_n_reply_${utteranceCount++}"
+            val params = android.os.Bundle().apply {
+                putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, id)
+            }
+            engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, id)
         } catch (_: Exception) {
         }
     }

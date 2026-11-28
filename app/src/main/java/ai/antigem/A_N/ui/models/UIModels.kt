@@ -86,3 +86,8 @@ data class DeviceStats(
     val ramPercent: Int
         get() = if (ramTotalMb <= 0L) 0 else ((ramUsedMb * 100) / ramTotalMb).toInt().coerceIn(0, 100)
 }
+
+/** States driving the holographic avatar. Mirrors avatar/avatar.js. */
+enum class AvatarState {
+    IDLE, LISTENING, THINKING, PROCESSING, SPEAKING, EXTREME
+}

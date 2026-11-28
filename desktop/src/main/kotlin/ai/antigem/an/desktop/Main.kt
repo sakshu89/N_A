@@ -63,6 +63,8 @@ fun main() {
 class MainWindow : JFrame("A_N — Local AI") {
 
     private val runtime = LocalAiRuntime()
+    private val avatar = DesktopAvatar()
+    private var extremeMode = false
     private val cards = CardLayout()
     private val content = JPanel(cards)
     private val navButtons = mutableMapOf<String, JButton>()
@@ -155,6 +157,9 @@ class MainWindow : JFrame("A_N — Local AI") {
                     EmptyBorder(4, 10, 4, 10)
                 )
             }
+            avatar.preferredSize = Dimension(88, 132)
+            avatar.maximumSize = Dimension(88, 132)
+            add(avatar)
             add(runtimePill)
             add(pill("Offline by default", CYAN))
         }
@@ -402,6 +407,7 @@ class MainWindow : JFrame("A_N — Local AI") {
 
         generating = true
         stopRequested = false
+        avatar.setState("THINKING")
         sendButton.isEnabled = false
         stopButton.isEnabled = true
         chatStatus.text = "thinking with $model…"
@@ -413,6 +419,7 @@ class MainWindow : JFrame("A_N — Local AI") {
                 runtime.chat(status.kind, model, history) { delta ->
                     if (!started) {
                         started = true
+                        avatar.setState("PROCESSING")
                         SwingUtilities.invokeLater {
                             appendChat("A_N", "", CYAN)
                         }
@@ -432,6 +439,7 @@ class MainWindow : JFrame("A_N — Local AI") {
             } finally {
                 SwingUtilities.invokeLater {
                     generating = false
+                    avatar.setState("IDLE")
                     sendButton.isEnabled = true
                     stopButton.isEnabled = false
                     chatStatus.text = ""
@@ -444,6 +452,7 @@ class MainWindow : JFrame("A_N — Local AI") {
     private fun requestStop() {
         stopRequested = true
         runtime.stop()
+        avatar.setState("IDLE")
     }
 
     private fun appendChat(speaker: String, text: String, color: Color) {
@@ -634,6 +643,25 @@ class MainWindow : JFrame("A_N — Local AI") {
                 "Same product as the Android build, with the same mobile-style layout. " +
                 "Android-only capabilities — accessibility, screen control, app automation — " +
                 "are not present on desktop and are never simulated."))
+        })
+
+        column.add(Box.createVerticalStrut(12))
+        column.add(card().apply {
+            add(sectionTitle("Avatar"))
+            add(Box.createVerticalStrut(6))
+            add(wrapped("The holographic companion shares the same Three.js renderer as Android. " +
+                "It reflects chat state: idle, thinking, processing, and extreme mode."))
+            add(Box.createVerticalStrut(8))
+            val extremeButton = JButton("Extreme mode: OFF").apply {
+                background = SURFACE; foreground = TEXT; isOpaque = true; isBorderPainted = false
+                isFocusPainted = false; cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+                addActionListener {
+                    extremeMode = !extremeMode
+                    avatar.setExtreme(extremeMode)
+                    text = "Extreme mode: " + if (extremeMode) "ON" else "OFF"
+                }
+            }
+            add(extremeButton)
         })
 
         column.add(Box.createVerticalStrut(12))

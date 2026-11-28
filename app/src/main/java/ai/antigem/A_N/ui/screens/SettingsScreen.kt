@@ -35,6 +35,7 @@ import ai.antigem.A_N.ui.viewmodel.MainViewModel
 @Composable
 fun SettingsScreen(viewModel: MainViewModel) {
     val ttsEnabled by viewModel.ttsEnabled.collectAsState()
+    val extreme by viewModel.extremeMode.collectAsState()
     val stats by viewModel.deviceStats.collectAsState()
 
     LazyColumn(
@@ -67,6 +68,37 @@ fun SettingsScreen(viewModel: MainViewModel) {
                     Switch(
                         checked = ttsEnabled,
                         onCheckedChange = { viewModel.setTtsEnabled(it) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = TextPrimary,
+                            checkedTrackColor = NeonPurple,
+                            uncheckedTrackColor = BorderColor
+                        )
+                    )
+                }
+            }
+        }
+
+        item {
+            AppCard {
+                Text(
+                    text = "Avatar",
+                    color = TextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = "Extreme mode", color = TextPrimary, fontSize = 13.sp)
+                        Text(
+                            text = "Maximum holographic energy, particles and rings",
+                            color = TextSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Switch(
+                        checked = extreme,
+                        onCheckedChange = { viewModel.setExtremeMode(it) },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = TextPrimary,
                             checkedTrackColor = NeonPurple,

@@ -6,10 +6,29 @@ plugins {
 group = "ai.antigem"
 version = "1.0.0"
 
+// Shared Three.js holographic avatar asset.
+sourceSets {
+    main {
+        resources.srcDirs("$rootDir/avatar")
+    }
+}
+
+val javafxVersion = "17.0.10"
+val osName = System.getProperty("os.name").lowercase()
+val javafxPlatform = when {
+    osName.contains("win") -> "win"
+    osName.contains("mac") -> "mac"
+    else -> "linux"
+}
+
 dependencies {
     implementation(kotlin("stdlib"))
     // Small, dependency-free JSON parser for talking to the local model server.
     implementation("org.json:json:20240303")
+    // JavaFX WebView hosts the same Three.js avatar used on Android.
+    listOf("base", "graphics", "controls", "media", "web", "swing").forEach { module ->
+        implementation("org.openjfx:javafx-$module:$javafxVersion:$javafxPlatform")
+    }
 }
 
 java {

@@ -21,6 +21,13 @@ android {
         }
     }
 
+    // Shared Three.js holographic avatar asset (same source for desktop).
+    sourceSets {
+        getByName("main") {
+            assets.srcDirs("$rootDir/avatar")
+        }
+    }
+
     buildFeatures {
         compose = true
     }
