@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import android.graphics.Color as AndroidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -387,7 +388,7 @@ fun SwarmModuleCard(module: SwarmModule) {
             .height(100.dp),
         shape = RoundedCornerShape(12.dp),
         color = SurfaceElevated,
-        border = BorderStroke(1.dp, Color(android.graphics.Color.parseColor(module.color)).copy(alpha = 0.3f))
+        border = BorderStroke(1.dp, Color(AndroidColor.parseColor(module.color)).copy(alpha = 0.3f))
     ) {
         Column(
             modifier = Modifier
@@ -403,7 +404,7 @@ fun SwarmModuleCard(module: SwarmModule) {
                 Text(
                     text = module.name,
                     style = MaterialTheme.typography.labelLarge,
-                    color = Color(android.graphics.Color.parseColor(module.color))
+                    color = Color(AndroidColor.parseColor(module.color))
                 )
             }
             Column {
@@ -800,8 +801,8 @@ fun QuickControlButton(control: QuickControl) {
         Surface(
             modifier = Modifier.size(48.dp),
             shape = CircleShape,
-            color = Color(android.graphics.Color.parseColor(control.color)).copy(alpha = 0.2f),
-            border = BorderStroke(1.dp, Color(android.graphics.Color.parseColor(control.color)).copy(alpha = 0.5f))
+            color = Color(AndroidColor.parseColor(control.color)).copy(alpha = 0.2f),
+            border = BorderStroke(1.dp, Color(AndroidColor.parseColor(control.color)).copy(alpha = 0.5f))
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(text = control.icon, fontSize = 20.sp)
