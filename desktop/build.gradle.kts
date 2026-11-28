@@ -14,7 +14,7 @@ sourceSets {
 }
 
 val javafxVersion = "17.0.10"
-val osName = System.getProperty("os.name").lowercase()
+val osName = System.getProperty("os.name").toLowerCase()
 val javafxPlatform = when {
     osName.contains("win") -> "win"
     osName.contains("mac") -> "mac"
