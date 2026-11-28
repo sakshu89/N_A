@@ -115,6 +115,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _wakeWord = MutableStateFlow(false)
     val wakeWord: StateFlow<Boolean> = _wakeWord.asStateFlow()
     private var listeningForWake = false
+    private var sttErrors = 0
     private val _cameraMode = MutableStateFlow(false)
     val cameraMode: StateFlow<Boolean> = _cameraMode.asStateFlow()
     private val _gesture = MutableStateFlow("NONE")
@@ -458,8 +459,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _voicePartial.value = ""
                 _voiceListening.value = false
                 applyAvatarState()
-                _error.value = message
-            }
+                if (_handsFree.value || _wakeWord.value) {
+                    sttErrors++
+                    if (sttErrors <= 3) {
+                        viewModelScope.launch {
+                            delay(400)
+                            if (_handsFree.value || _wakeWord.value) startVoice()
+                        }
+                    } else {
+                        _error.value = "Voice input keeps failing: $message"
+                        _handsFree.value = false
+                        ANTileService.enabled = false
+                        applyAvatarState()
+                    }
+                } else {
+                    _error.value = message
+                }
+            },
+            languageTag = _replyLocale.value
         )
         _voiceListening.value = started
         applyAvatarState()
@@ -488,9 +505,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Hands-free mode: avatar is visible, listening restarts automatically,
      * and every answer is spoken aloud. One activation, no repeated taps.
      */
+    fun startHandsFree() {
+        if (_handsFree.value) return
+        sttErrors = 0
+        setHandsFree(true)
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val greeting = when (hour) {
+            in 5..11 -> "Good morning"
+            in 12..16 -> "Good afternoon"
+            in 17..20 -> "Good evening"
+            else -> "Good night"
+        }
+        handsFreeVoice.speak("Sir, I am Ultron. $greeting. How can I help you?", _replyLocale.value)
+        log("Ultron greeted you", "🫡")
+    }
+
     fun setHandsFree(enabled: Boolean) {
         _handsFree.value = enabled
         ANTileService.enabled = enabled
+        if (enabled) sttErrors = 0
         if (!enabled) {
             stopVoice()
             tts.stop()
@@ -722,9 +755,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setCollaboration(enabled: Boolean) {
         _collaboration.value = enabled
         if (enabled) {
+            CactusEngine.DependencyManagerHolder.instance = dependencies
             CactusEngine.load(dependencies, CactusEngine.toolsJson(app.getToolRegistry().getAllTools().map { it.name }))
             if (!CactusEngine.isReady()) {
-                _error.value = "Cactus workers are not installed. Open the AI tab and install Cactus Needle 3 and Mirage."
+                _error.value = "Cactus workers could not start: ${CactusEngine.lastError()}"
             }
         }
         log(if (enabled) "Needle 3 + Mirage collaboration on" else "Collaboration off", "🪡")

@@ -33,7 +33,8 @@ class AndroidStt(private val context: Context) {
     fun start(
         onPartial: (String) -> Unit,
         onFinal: (String, String) -> Unit,
-        onError: (String) -> Unit
+        onError: (String) -> Unit,
+        languageTag: String? = null
     ): Boolean {
         if (!isAvailable()) {
             onError("Speech recognition is not available on this device. Install a voice input service in system settings.")
@@ -87,9 +88,12 @@ class AndroidStt(private val context: Context) {
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag ?: Locale.getDefault().toLanguageTag())
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageTag ?: Locale.getDefault().toLanguageTag())
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200)
             }
             created.startListening(intent)
             true

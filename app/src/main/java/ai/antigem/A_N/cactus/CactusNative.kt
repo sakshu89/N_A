@@ -11,4 +11,5 @@ object CactusNative {
     external fun completeNative(input: String, maxTokens: Int): String
     external fun describeNative(rgb: ByteArray, width: Int, height: Int): String
     external fun resetNative()
+    external fun lastError(): String
 }

@@ -102,6 +102,41 @@ fun HomeScreen(
         }
 
         item {
+            Surface(
+                color = if (handsFree) NeonPurple.copy(alpha = 0.18f) else SurfaceElevated,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        if (handsFree) viewModel.setHandsFree(false) else viewModel.startHandsFree()
+                    }
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(text = "🫡", fontSize = 24.sp)
+                    Spacer(modifier = Modifier.size(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (handsFree) "ULTRON IS LISTENING" else "ENTER HANDS-FREE MODE",
+                            color = if (handsFree) NeonCyan else TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (handsFree) "Tap to stop · avatar and voice are on"
+                            else "One tap: avatar appears and Ultron greets you",
+                            color = TextSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Pill(text = if (handsFree) "ON" else "OFF", color = if (handsFree) NeonGreen else TextMuted)
+                }
+            }
+        }
+
+        item {
             if (chatModel != null) {
                 ModelStatusCard(
                     item = chatModel,

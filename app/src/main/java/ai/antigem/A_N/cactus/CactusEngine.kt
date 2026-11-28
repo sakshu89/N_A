@@ -16,24 +16,49 @@ object CactusEngine {
 
     @Volatile
     private var ready = false
+    @Volatile
+    private var lastError: String = ""
 
     fun isReady(): Boolean = ready
 
+    fun lastError(): String = lastError.ifBlank { "unknown native error" }
+
     fun load(dependencies: DependencyManager, toolsJson: String = "{}") {
         if (ready) return
+        DependencyManagerHolder.instance = dependencies
+        lastError = ""
         try {
+            val loaded = mutableListOf<String>()
             listOf(ModelCatalog.NEEDLE3, ModelCatalog.MIRAGE).forEach { model ->
                 val file = dependencies.fileFor(model)
-                if (file.exists()) {
-                    CactusNative.load(file.readBytes())
+                if (!file.exists() || file.length() < 1000L) {
+                    lastError += "${model.name}: file missing. "
+                    return@forEach
+                }
+                val code = CactusNative.load(file.readBytes())
+                if (code < 0) {
+                    lastError += "${model.name}: native load returned $code. "
+                } else {
+                    loaded.add(model.name)
                 }
             }
-            CactusNative.initNative(
+            if (loaded.isEmpty()) {
+                lastError += "No Cactus model could be loaded. "
+                ready = false
+                return
+            }
+            val init = CactusNative.initNative(
                 "You are a precise tool dispatcher. Reply with compact JSON only.",
                 toolsJson
             )
+            if (init < 0) {
+                lastError += "init returned $init: ${CactusNative.lastError()}"
+                ready = false
+                return
+            }
             ready = true
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            lastError = t.message ?: t.javaClass.simpleName
             ready = false
         }
     }

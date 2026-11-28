@@ -71,4 +71,10 @@ Java_ai_antigem_A_1_N_cactus_CactusNative_resetNative(JNIEnv*, jclass) {
     cactus_reset();
 }
 
+JNIEXPORT jstring JNICALL
+Java_ai_antigem_A_1_N_cactus_CactusNative_lastError(JNIEnv* env, jclass) {
+    const char* err = cactus_last_error();
+    return env->NewStringUTF(err != nullptr ? err : "no error");
+}
+
 } // extern "C"
