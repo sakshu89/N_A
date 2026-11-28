@@ -8,6 +8,8 @@ import android.graphics.Bitmap
 import android.graphics.Path
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
@@ -91,35 +93,45 @@ class ANAccessibilityService : AccessibilityService() {
         return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 
-    /** Screenshot of the default display. Requires Android 11+. */
+    /** Screenshot of the default display. Requires Android 11+. Safe from any thread. */
     fun captureScreenshot(): Bitmap? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         val latch = CountDownLatch(1)
         var bitmap: Bitmap? = null
         val executor = Executors.newSingleThreadExecutor()
         try {
-            takeScreenshot(
-                Display.DEFAULT_DISPLAY,
-                executor,
-                object : AccessibilityService.TakeScreenshotCallback {
-                    override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
-                        try {
-                            val hardware = Bitmap.wrapHardwareBuffer(
-                                screenshot.hardwareBuffer,
-                                screenshot.colorSpace
-                            )
-                            bitmap = hardware?.copy(Bitmap.Config.ARGB_8888, false)
-                        } finally {
-                            screenshot.hardwareBuffer.close()
-                            latch.countDown()
-                        }
-                    }
+            val invoke = Runnable {
+                try {
+                    takeScreenshot(
+                        Display.DEFAULT_DISPLAY,
+                        executor,
+                        object : AccessibilityService.TakeScreenshotCallback {
+                            override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+                                try {
+                                    val hardware = Bitmap.wrapHardwareBuffer(
+                                        screenshot.hardwareBuffer,
+                                        screenshot.colorSpace
+                                    )
+                                    bitmap = hardware?.copy(Bitmap.Config.ARGB_8888, false)
+                                } catch (_: Throwable) {
+                                } finally {
+                                    screenshot.hardwareBuffer.close()
+                                    latch.countDown()
+                                }
+                            }
 
-                    override fun onFailure(errorCode: Int) {
-                        latch.countDown()
-                    }
+                            override fun onFailure(errorCode: Int) {
+                                latch.countDown()
+                            }
+                        }
+                    )
+                } catch (_: Throwable) {
+                    latch.countDown()
                 }
-            )
+            }
+            // takeScreenshot must be called on the main thread; await on ours.
+            if (Looper.myLooper() == Looper.getMainLooper()) invoke.run()
+            else Handler(Looper.getMainLooper()).post(invoke)
             latch.await(3, TimeUnit.SECONDS)
         } catch (_: Exception) {
             return null

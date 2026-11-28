@@ -130,8 +130,8 @@ Compose compiler 1.4.8, Material3 1.1.0.
 ```
 
 GitHub Actions (`.github/workflows/build.yml`) builds the Android APK **once on
-Ubuntu**, the Linux `.deb`, and the Windows `.exe`, and publishes a `v1.0.0`
-release with `A_N-android.apk`, `A_N-linux.deb`, `A_N-windows.exe`.
+Ubuntu**, the Linux `.deb`, and the Windows `.exe`, and uploads exactly three
+artifacts: `A_N-android-apk`, `A_N-linux-deb`, `A_N-windows-exe`.
 
 ### Repository layout
 
