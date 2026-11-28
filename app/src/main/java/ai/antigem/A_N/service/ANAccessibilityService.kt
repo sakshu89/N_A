@@ -62,6 +62,16 @@ class ANAccessibilityService : AccessibilityService() {
         return "Found \"$query\" at $cx,$cy"
     }
 
+    /** Find a label on screen and tap it — used for Send/Play/Enter buttons. */
+    fun tapText(query: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val match = findNode(root, query) ?: return false
+        val bounds = android.graphics.Rect()
+        match.getBoundsInScreen(bounds)
+        if (bounds.width() <= 0 || bounds.height() <= 0) return false
+        return click(bounds.centerX().toFloat(), bounds.centerY().toFloat())
+    }
+
     fun click(x: Float, y: Float): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
         val path = Path().apply { moveTo(x, y) }

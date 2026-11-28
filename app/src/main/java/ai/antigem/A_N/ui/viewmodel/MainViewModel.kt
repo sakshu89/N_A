@@ -16,6 +16,7 @@ import ai.antigem.A_N.LinuxApplication
 import ai.antigem.A_N.avatar.AvatarSettings
 import ai.antigem.A_N.cactus.CactusEngine
 import ai.antigem.A_N.deps.AiComponent
+import ai.antigem.A_N.language.IndianLanguages
 import ai.antigem.A_N.deps.DependencyManager
 import ai.antigem.A_N.deps.InstallState
 import ai.antigem.A_N.deps.ModelCatalog
@@ -197,12 +198,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             applyAvatarState()
         }
         tts.onSpeechEnd = onSpeechEnded
-        handsFreeVoice.onStart = {
+        handsFreeVoice.onSpeechStart = {
             speakingNow = true
             _avatarVoiceLevel.value = 0.42f
             applyAvatarState()
         }
-        handsFreeVoice.onEnd = onSpeechEnded
+        handsFreeVoice.onSpeechEnd = onSpeechEnded
         if (_ttsEnabled.value) tts.initialize()
 
         dependencies.refresh()
@@ -269,16 +270,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         firstTokenSeen = false
         applyAvatarState()
 
+        val replyLang = IndianLanguages.replyLanguage(text, _replyLocale.value)
+        val instruction = IndianLanguages.replyInstruction(replyLang)
         generationJob = viewModelScope.launch {
             try {
-                val bossResult = bossAnswer(text)
+                val bossResult = bossAnswer("$instruction\n\n$text")
                 if (bossResult != null) {
                     finishMessage(assistantId, bossResult, MessageStatus.Done)
                     log("Boss dispatched to Cactus workers", "🪡")
                     if (_handsFree.value) handsFreeVoice.speak(bossResult, _replyLocale.value)
                     return@launch
                 }
-                val answer = llm.reply(text) { delta ->
+                val answer = llm.reply("$instruction\n\n$text") { delta ->
                     appendToMessage(assistantId, delta)
                     if (!firstTokenSeen) {
                         firstTokenSeen = true
@@ -688,9 +691,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val tool = obj.optString("tool", "").ifBlank { obj.optString("name", "") }
             if (tool.isNotBlank()) {
                 val result = app.getToolRegistry().executeTool(tool, emptyMap())
-                if (result.success) "Ran $tool: ${result.data}" else "Tool failed: ${result.error}"
+                val raw = if (result.success) "Ran $tool: ${result.data}" else "Tool failed: ${result.error}"
+                llm.reply("Turn this result into a short, natural reply: $raw", {})
             } else {
-                json
+                llm.reply("Answer briefly and naturally: $json", {})
             }
         } catch (_: Exception) {
             json
@@ -774,7 +778,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val intent = context.packageManager.getLaunchIntentForPackage(slot.app)
                     if (intent != null) {
                         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        _toolOutput.value = "Opened ${slot.app}"
+                        if (slot.action == "play_song" && slot.params.isNotBlank() && service != null) {
+                            viewModelScope.launch {
+                                delay(900)
+                                service.setText(slot.params)
+                                delay(350)
+                                val played = service.tapText("Play") || service.tapText("Search")
+                                _toolOutput.value = if (played) {
+                                    "Playing ${slot.params} on ${slot.app}."
+                                } else "Opened ${slot.app}; tap the song to play."
+                            }
+                        } else {
+                            _toolOutput.value = "Opened ${slot.app}"
+                        }
                     } else _error.value = "${slot.app} is not installed on this phone."
                 } catch (e: Exception) { _error.value = e.message ?: "Could not open ${slot.app}" }
             }
@@ -796,7 +812,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 try {
                     val uri = android.net.Uri.parse("https://www.google.com/search?q=" + android.net.Uri.encode(slot.params))
                     context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    _toolOutput.value = "Opened Google. Use Read screen, then ask A_N to summarise the answer."
+                    _toolOutput.value = "Searching Google…"
+                    viewModelScope.launch {
+                        delay(2600)
+                        val searchText = service?.readScreenText().orEmpty()
+                        if (searchText.isBlank()) {
+                            _toolOutput.value = "I opened Google but couldn't read the results. Enable device control and try again."
+                        } else {
+                            val lang = IndianLanguages.replyLanguage(slot.params, _replyLocale.value)
+                            val summary = llm.reply(
+                                "These are Google search results:\n$searchText\n\n" +
+                                    IndianLanguages.replyInstruction(lang) + " Give only the direct answer, no page dump.",
+                                {}
+                            )
+                            _toolOutput.value = summary.ifBlank { "I couldn't find a clear answer." }
+                            if (_handsFree.value) handsFreeVoice.speak(summary, _replyLocale.value)
+                        }
+                    }
                 } catch (e: Exception) { _error.value = e.message ?: "Could not open search." }
             }
             "send_message" -> {
@@ -804,10 +836,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 try {
                     val intent = context.packageManager.getLaunchIntentForPackage(slot.app)
                     if (intent != null) context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    service.setText(slot.params)
-                    _toolOutput.value = if (service.findText("Send") != null || service.findText("Enter") != null) {
-                        "Message typed and send control located."
-                    } else "Message typed; tap Send to finish."
+                    viewModelScope.launch {
+                        delay(700)
+                        val typed = service.setText(slot.params)
+                        if (!typed) {
+                            _toolOutput.value = "No focused text field. Tap the message box first."
+                            return@launch
+                        }
+                        delay(200)
+                        // Prefer a dedicated Send button; otherwise tap the keyboard's
+                        // Enter/Send key found in the accessibility tree.
+                        val sent = service.tapText("Send") ||
+                            service.tapText("send") ||
+                            service.tapText("Enter") ||
+                            service.tapText("Return")
+                        _toolOutput.value = if (sent) {
+                            "Message sent in ${slot.app}."
+                        } else {
+                            "Message typed, but I couldn't find a Send or Enter key on the keyboard."
+                        }
+                    }
                 } catch (e: Exception) { _error.value = e.message ?: "Could not send message." }
             }
             else -> _error.value = "Unknown slot action: ${slot.action}"

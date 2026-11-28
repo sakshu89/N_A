@@ -7,77 +7,96 @@ import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 
 /**
- * Dedicated hands-free voice engine, separate from normal chat TTS.
- * Speaks replies in the language the user spoke; English/Hinglish use a calm,
- * low, slightly slow "Jarvis-style" synthetic profile. On-device only.
+ * Dedicated voice engine for hands-free mode — separate from normal chat TTS.
+ *
+ * It mirrors the language the user spoke, and applies a calm, low-pitched,
+ * slightly slower profile (Jarvis-style) for English/Hinglish replies.
  */
 class HandsFreeVoiceEngine(private val context: Context) {
 
     private var tts: TextToSpeech? = null
     private var ready = false
     private var counter = 0
+
+    var onSpeechStart: (() -> Unit)? = null
+    var onSpeechEnd: (() -> Unit)? = null
+
     private var pending: Pair<String, String>? = null
 
-    var onStart: (() -> Unit)? = null
-    var onEnd: (() -> Unit)? = null
-
-    fun initialize(onReady: (Boolean) -> Unit = {}) {
-        if (tts != null) {
-            onReady(ready)
-            return
-        }
-        tts = TextToSpeech(context.applicationContext) { status ->
+    fun initialize() {
+        if (tts != null) return
+        tts = TextToSpeech(context) { status ->
             ready = status == TextToSpeech.SUCCESS
             if (ready) {
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) { onStart?.invoke() }
-                    override fun onDone(utteranceId: String?) { onEnd?.invoke() }
-                    override fun onError(utteranceId: String?) { onEnd?.invoke() }
+                    override fun onStart(utteranceId: String?) { onSpeechStart?.invoke() }
+                    override fun onDone(utteranceId: String?) { onSpeechEnd?.invoke() }
+                    override fun onError(utteranceId: String?) { onSpeechEnd?.invoke() }
                 })
                 pending?.let { speak(it.first, it.second) }
                 pending = null
             }
-            onReady(ready)
         }
     }
 
-    fun speak(text: String, languageTag: String): Locale {
-        val locale = safeLocale(languageTag)
-        val engine = tts
-        if (engine == null || !ready) {
+    /** Speak [text] in the language the user used. */
+    fun speak(text: String, languageTag: String) {
+        if (!ready) {
             pending = text to languageTag
             initialize()
-            return locale
+            return
         }
+        val engine = tts ?: return
+        val locale = safeLocale(languageTag)
         val result = try { engine.setLanguage(locale) } catch (_: Exception) { TextToSpeech.LANG_MISSING_DATA }
-        val english = locale.language.equals("en", true)
-        engine.setPitch(if (english) 0.85f else 0.96f)
-        engine.setSpeechRate(if (english) 0.92f else 0.98f)
-        val clean = text.replace(Regex("```[\\s\\S]*?```"), " code block ")
-            .replace(Regex("[*_#`>]"), "").trim().take(1200)
-        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-            try { engine.setLanguage(Locale.ENGLISH) } catch (_: Exception) {}
+
+        // Jarvis-style profile: calm, low, slightly slow. Only for English/Hinglish;
+        // other languages keep their natural voice but still a touch slower.
+        val english = locale.language.equals("en", ignoreCase = true)
+        val pitch = if (english) 0.82f else 0.94f
+        val rate = if (english) 0.92f else 0.97f
+        try {
+            engine.setPitch(pitch)
+            engine.setSpeechRate(rate)
+        } catch (_: Exception) {
         }
-        val id = "hf_${counter++}"
-        engine.speak(clean, TextToSpeech.QUEUE_FLUSH, Bundle().apply {
-            putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, id)
-        }, id)
-        return locale
+
+        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            // Fall back to system default, never silently speak the wrong language.
+            try { engine.setLanguage(Locale.getDefault()) } catch (_: Exception) {}
+        }
+
+        engine.stop()
+        val id = "ultron_${counter++}"
+        val params = Bundle().apply { putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, id) }
+        try { engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, id) } catch (_: Exception) {}
     }
 
-    fun stop() { try { tts?.stop() } catch (_: Exception) {} }
-    fun shutdown() { try { tts?.shutdown() } catch (_: Exception) {}; tts = null; ready = false }
+    fun stop() {
+        try { tts?.stop() } catch (_: Exception) {}
+    }
 
-    private fun safeLocale(tag: String): Locale {
-        val lang = tag.substringBefore('-').lowercase()
-        val map = mapOf(
-            "hi" to "hi", "ur" to "ur", "pa" to "pa", "gu" to "gu", "bn" to "bn",
-            "or" to "or", "as" to "as", "ne" to "ne"
-        )
-        return try {
-            Locale.forLanguageTag(map[lang] ?: tag)
-        } catch (_: Exception) {
-            Locale.ENGLISH
+    fun shutdown() {
+        try { tts?.shutdown() } catch (_: Exception) {}
+        tts = null
+        ready = false
+    }
+
+    /** List installed voices for a locale, if the engine exposes them. */
+    fun availableVoices(locale: Locale): List<String> = try {
+        tts?.voices?.filter { it.locale.language == locale.language }?.map { it.name }.orEmpty()
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    private fun safeLocale(tag: String): Locale = try {
+        if (tag.contains("_")) {
+            val parts = tag.split("_")
+            Locale(parts[0], parts.getOrNull(1) ?: "")
+        } else {
+            Locale.forLanguageTag(tag)
         }
+    } catch (_: Exception) {
+        Locale.getDefault()
     }
 }
