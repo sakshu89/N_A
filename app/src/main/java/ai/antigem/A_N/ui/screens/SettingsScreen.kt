@@ -389,6 +389,14 @@ fun SettingsScreen(viewModel: MainViewModel) {
                             Text("Download & install", color = TextPrimary, fontSize = 12.sp)
                         }
                     }
+                    if (updateUi.needsRepair) {
+                        Button(
+                            onClick = { viewModel.repairInstall() },
+                            colors = ButtonDefaults.buttonColors(containerColor = NeonPurple)
+                        ) {
+                            Text("Repair install (keeps data)", color = TextPrimary, fontSize = 12.sp)
+                        }
+                    }
                 }
             }
         }

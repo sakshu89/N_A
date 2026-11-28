@@ -180,7 +180,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val checking: Boolean = false,
         val progress: Int = 0,
         val message: String = "",
-        val release: ReleaseInfo? = null
+        val release: ReleaseInfo? = null,
+        val needsRepair: Boolean = false
     )
     private val _updateUi = MutableStateFlow(UpdateUi())
     val updateUi: StateFlow<UpdateUi> = _updateUi.asStateFlow()
@@ -852,7 +853,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     "cp '${file.absolutePath}' /data/local/tmp/a_n_update.apk && " +
                         "pm install -r -d /data/local/tmp/a_n_update.apk"
                 )
-                _updateUi.value = UpdateUi(message = result.take(300))
+                val mismatch = result.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") ||
+                    result.contains("signatures do not match")
+                _updateUi.value = UpdateUi(
+                    message = if (mismatch) {
+                        "This build is signed with a different key. Tap \"Repair install\" once — your data is backed up and restored."
+                    } else {
+                        result.take(300)
+                    },
+                    needsRepair = mismatch
+                )
                 return
             }
             val uri = FileProvider.getUriForFile(
@@ -866,6 +876,52 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _updateUi.value = UpdateUi(message = "Confirm the installation on the next screen.")
         } catch (e: Exception) {
             _updateUi.value = UpdateUi(message = "Could not start install: ${e.message}")
+        }
+    }
+
+    /**
+     * One-time repair when the installed app was signed with a different key:
+     * back up app data, uninstall, install the downloaded build and restore.
+     * Runs entirely through Shizuku so it survives the app being uninstalled.
+     */
+    fun repairInstall() {
+        val file = updater.apkPath()
+        if (!file.exists()) {
+            _updateUi.value = UpdateUi(message = "Download the update first, then repair.")
+            return
+        }
+        if (!ShizukuBridge.granted()) {
+            _updateUi.value = UpdateUi(message = "Shizuku permission is needed for repair install.")
+            return
+        }
+        _updateUi.value = UpdateUi(checking = true, message = "Repair install: backing up data, reinstalling, restoring…")
+        val pkg = context.packageName
+        viewModelScope.launch(Dispatchers.IO) {
+            val apk = "/data/local/tmp/a_n_repair.apk"
+            val backup = "/data/local/tmp/a_n_data_backup.tar"
+            val cmd = """
+                set -e
+                cp '${file.absolutePath}' $apk
+                run-as $pkg tar -cf - --exclude=cache . > $backup
+                pm uninstall $pkg
+                pm install $apk
+                cat $backup | run-as $pkg tar -xf -
+                pm grant $pkg android.permission.RECORD_AUDIO || true
+                pm grant $pkg android.permission.CAMERA || true
+                pm grant $pkg android.permission.READ_EXTERNAL_STORAGE || true
+                pm grant $pkg android.permission.WRITE_EXTERNAL_STORAGE || true
+                appops set $pkg RECORD_AUDIO allow || true
+                appops set $pkg CAMERA allow || true
+                echo REPAIR_OK
+            """.trimIndent()
+            val result = ShizukuBridge.run(cmd, 600_000)
+            _updateUi.value = UpdateUi(
+                message = if (result.contains("REPAIR_OK")) {
+                    "Repaired. Reopen the app — your data is restored."
+                } else {
+                    "Repair failed: ${result.takeLast(300)}"
+                }
+            )
         }
     }
 
