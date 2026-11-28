@@ -927,6 +927,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         log("Ran slot ${slot.name}", "🧩")
     }
 
+    fun clearActivity() { _activity.value = emptyList() }
+
     fun clearError() {
         _error.value = null
     }

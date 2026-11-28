@@ -46,6 +46,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
     val collaboration by viewModel.collaboration.collectAsState()
     val avatarQuality by AvatarSettings.quality.collectAsState()
     val stats by viewModel.deviceStats.collectAsState()
+    val audit by viewModel.activity.collectAsState()
     var shizukuStatus by remember { mutableStateOf(viewModel.shizukuStatus()) }
 
     LazyColumn(
@@ -335,6 +336,37 @@ fun SettingsScreen(viewModel: MainViewModel) {
                     }
                 )
                 KeyValueRow("Models on disk", "${stats.modelStorageMb} MB")
+            }
+        }
+
+        item {
+            AppCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Privacy / action log",
+                        color = TextPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    androidx.compose.material3.TextButton(onClick = { viewModel.clearActivity() }) {
+                        Text("Clear", color = TextSecondary, fontSize = 12.sp)
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Every action the agent takes is recorded here. Nothing is hidden.",
+                    color = TextMuted,
+                    fontSize = 11.sp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                if (audit.isEmpty()) {
+                    Text("No actions yet.", color = TextSecondary, fontSize = 11.sp)
+                } else {
+                    audit.take(8).forEach { entry ->
+                        Text("${entry.time}  ${entry.icon}  ${entry.action}", color = TextSecondary, fontSize = 11.sp)
+                    }
+                }
             }
         }
 
