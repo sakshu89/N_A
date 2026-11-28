@@ -14,6 +14,8 @@ import ai.antigem.A_N.skill.SkillManager
 import ai.antigem.A_N.security.SecurityManager
 import ai.antigem.A_N.web.WebDiscoveryEngine
 import ai.antigem.A_N.automation.AutomationEngine
+import ai.antigem.A_N.provider.GenerationOptions
+import ai.antigem.A_N.provider.GenerationResult
 
 /**
  * A_N Application - main application class that initializes all core systems.
@@ -43,14 +45,17 @@ class LinuxApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // Don't initialize on main thread - will be initialized on first launch
+        instance = this
+        // Initialize core systems once for the process. Initialization is local-only
+        // (registry setup, no network) so it is safe to run during startup.
+        initializeCoreSystems { _, _ -> }
     }
 
     /**
      * Initialize all core systems (first-run installation).
      * Shows actual progress - no fake progress.
      */
-    suspend fun initializeCoreSystems(progressCallback: (Float, String) -> Unit): Boolean {
+    fun initializeCoreSystems(progressCallback: (Float, String) -> Unit): Boolean {
         if (isInitialized) return true
 
         try {

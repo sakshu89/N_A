@@ -24,8 +24,9 @@ It runs entirely on-device without requiring paid APIs.
 
 - **Android Studio** Hedgehog (2023.1.1) or later
 - **JDK 17** or later
-- **Android SDK** 34 (API level 34)
+- **Android SDK** 33 (API level 33)
 - **Kotlin** 1.8.20 (included via Gradle)
+- **Android Gradle Plugin** 7.4.2
 
 ### Windows
 
@@ -71,7 +72,7 @@ It runs entirely on-device without requiring paid APIs.
 ### Gradle Wrapper
 
 This project includes the Gradle Wrapper, so you don't need to install Gradle separately.
-The wrapper will automatically download Gradle 8.4 on first build.
+The wrapper will automatically download Gradle 7.6.3 on first build.
 
 ### Building from Command Line
 

@@ -20,12 +20,12 @@ import java.util.Locale
  * Standard tool implementations for A_N.
  * These are registered with the Tool Registry.
  */
-class StandardTools(private val context: Context) {
-
+class StandardTools(
+    private val context: Context,
     private val toolRegistry: ToolRegistry
+) {
 
-    constructor(context: Context, toolRegistry: ToolRegistry) : this(context) {
-        this.toolRegistry = toolRegistry
+    init {
         registerStandardTools()
     }
 

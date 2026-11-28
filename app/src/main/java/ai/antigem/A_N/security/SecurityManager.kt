@@ -16,6 +16,7 @@ enum class PermissionLevel {
 }
 
 data class PermissionRequest(
+    val id: String = "perm_${System.currentTimeMillis()}",
     val skillId: String,
     val toolName: String,
     val permission: String,
@@ -245,7 +246,3 @@ class SecurityManager {
         }
     }
 }
-
-// Extension to add id to PermissionRequest
-private val String.id: String
-    get() = "${this}_${System.currentTimeMillis()}"

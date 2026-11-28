@@ -1,13 +1,17 @@
 package ai.antigem.A_N.ui.theme
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
-import androidx.compose.material3.shapes
-import androidx.compose.material3.textStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.readOnlyComposable
@@ -22,7 +26,7 @@ import androidx.compose.ui.unit.sp
 val DarkBackground = Color(0xFF000000)
 val SurfaceDark = Color(0xFF121212)
 val SurfaceElevated = Color(0xFF1E1E1E)
-val GlassPanel = Color(0x801A1A1A)
+val GlassPanelColor = Color(0x801A1A1A)
 val NeonPurple = Color(0xFF6C5ECF)
 val NeonCyan = Color(0xFF00D4FF)
 val NeonGreen = Color(0xFF00FF88)
@@ -66,7 +70,6 @@ fun NeonCard(
     glowColor: Color = NeonPurple,
     content: @Composable () -> Unit
 ) {
-    MaterialTheme.shapes
     androidx.compose.material3.Surface(
         modifier = modifier
             .background(
@@ -93,7 +96,7 @@ fun GlassPanel(
     androidx.compose.material3.Surface(
         modifier = modifier
             .background(
-                color = GlassPanel,
+                color = GlassPanelColor,
                 shape = RoundedCornerShape(16.dp)
             ),
         color = Color.Transparent,
@@ -115,7 +118,7 @@ fun SectionTitle(
             text = title,
             style = MaterialTheme.typography.titleLarge,
             color = TextPrimary,
-            modifier = MaterialTheme.shapes.toString().let { Modifier }
+            modifier = Modifier
         )
         if (subtitle != null) {
             androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(8.dp))

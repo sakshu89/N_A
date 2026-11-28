@@ -59,12 +59,12 @@ fun HomeScreen(viewModel: MainViewModel) {
     )
 
     val quickControls = listOf(
-        QuickControl("📸", "Screenshot", "0xFF6C5ECF"),
-        QuickControl("🎥", "Record Screen", "0xFF00D4FF"),
-        QuickControl("🎤", "Voice Mode", "0xFF00FF88"),
-        QuickControl("🌙", "Dark Mode", "0xFF6C5ECF"),
-        QuickControl("🔔", "Do Not Disturb", "0xFFFFD700"),
-        QuickControl("🔋", "Power Saver", "0xFF00FF88"),
+        QuickControl("📸", "Screenshot", "#6C5ECF"),
+        QuickControl("🎥", "Record Screen", "#00D4FF"),
+        QuickControl("🎤", "Voice Mode", "#00FF88"),
+        QuickControl("🌙", "Dark Mode", "#6C5ECF"),
+        QuickControl("🔔", "Do Not Disturb", "#FFD700"),
+        QuickControl("🔋", "Power Saver", "#00FF88"),
     )
 
     val currentTasks = listOf(
@@ -699,7 +699,7 @@ fun RightPanel(
                                 Text(text = "Playing", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                             }
                             IconButton(onClick = {}) {
-                                Icon(Icons.Default.Pause, contentDescription = "Pause", tint = TextSecondary)
+                                Text(text = "⏸", fontSize = 16.sp, color = TextSecondary)
                             }
                         }
                     }

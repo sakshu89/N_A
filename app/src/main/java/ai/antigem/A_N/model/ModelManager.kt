@@ -3,6 +3,7 @@ package ai.antigem.A_N.model
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.security.MessageDigest
 
 /**
@@ -16,7 +17,8 @@ class ModelManager(private val context: Context) {
     private val modelRegistry = mutableMapOf<String, ModelMetadata>()
     private val loadedModels = mutableMapOf<String, Any>() // Model ID -> loaded model handle
 
-    val modelsFlow: StateFlow<Map<String, ModelInstance>> = models.toMutableStateFlow().asStateFlow()
+    private val _modelsFlow = MutableStateFlow<Map<String, ModelInstance>>(emptyMap())
+    val modelsFlow: StateFlow<Map<String, ModelInstance>> = _modelsFlow.asStateFlow()
 
     /**
      * Initialize the model registry with known models.
@@ -168,6 +170,7 @@ class ModelManager(private val context: Context) {
             metadata = metadata,
             status = ModelStatus.NOT_INSTALLED
         )
+        _modelsFlow.value = models.toMap()
     }
 
     /**

@@ -298,12 +298,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun updateSwarmModules() {
         val modules = listOf(
-            SwarmModule("Bonsai", "1.7B Main Brain", "CPU + GPU", "🧠", "0xFF6C5ECF"),
-            SwarmModule("Needle", "Actions", "CPU", "🔧", "0xFF00D4FF"),
-            SwarmModule("Mirage", "Vision", "CPU", "👁️", "0xFF00FF88"),
-            SwarmModule("SmolVLM2", "Deep Vision", "CPU", "🔬", "0xFF00FF88"),
-            SwarmModule("Whistle", "STT", "CPU", "🎤", "0xFFFFD700"),
-            SwarmModule("Kokoro", "TTS", "CPU", "🔊", "0xFFFF4444")
+            SwarmModule("Bonsai", "1.7B Main Brain", "CPU + GPU", "🧠", "#6C5ECF"),
+            SwarmModule("Needle", "Actions", "CPU", "🔧", "#00D4FF"),
+            SwarmModule("Mirage", "Vision", "CPU", "👁️", "#00FF88"),
+            SwarmModule("SmolVLM2", "Deep Vision", "CPU", "🔬", "#00FF88"),
+            SwarmModule("Whistle", "STT", "CPU", "🎤", "#FFD700"),
+            SwarmModule("Kokoro", "TTS", "CPU", "🔊", "#FF4444")
         )
         _swarmModules.value = modules
     }
