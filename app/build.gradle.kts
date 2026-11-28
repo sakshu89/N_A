@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "ai.antigem.A_N"
     compileSdk = 33
+    ndkVersion = "25.2.9519653"
 
     defaultConfig {
         applicationId = "ai.antigem.A_N"
@@ -31,10 +32,6 @@ android {
     externalNativeBuild {
         cmake {
             path("src/main/cpp/CMakeLists.txt")
-            // libcactus.a is built against the shared libc++ runtime. Without
-            // this AGP packages only libcactus_jni.so, whose libc++_shared.so
-            // dependency is missing at runtime and System.loadLibrary fails.
-            arguments += "-DANDROID_STL=c++_shared"
         }
     }
 
@@ -65,6 +62,13 @@ android {
             keyPassword = "android"
         }
     }
+
+    // libcactus.a is built against the shared libc++ runtime. AGP 7.4 does not
+    // expose the CMake arguments DSL here, so copy the STL next to our JNI
+    // library; without it System.loadLibrary("cactus_jni") fails at runtime.
+    sourceSets.getByName("main").jniLibs.srcDir(
+        layout.buildDirectory.dir("generated/stlJniLibs")
+    )
 
     buildTypes {
         debug {
@@ -123,3 +127,23 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
 }
+
+
+val stlJniDir = layout.buildDirectory.dir("generated/stlJniLibs")
+
+val copyLibCxxShared = tasks.register<Copy>("copyLibCxxShared") {
+    val host = when {
+        System.getProperty("os.name").lowercase().contains("win") -> "windows-x86_64"
+        System.getProperty("os.name").lowercase().contains("mac") -> "darwin-x86_64"
+        else -> "linux-x86_64"
+    }
+    from(
+        File(
+            android.ndkDirectory,
+            "toolchains/llvm/prebuilt/$host/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
+        )
+    )
+    into(stlJniDir.map { it.dir("arm64-v8a") })
+}
+
+tasks.named("preBuild").configure { dependsOn(copyLibCxxShared) }
