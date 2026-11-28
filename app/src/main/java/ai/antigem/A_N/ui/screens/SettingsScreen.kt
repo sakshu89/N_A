@@ -16,6 +16,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Slider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -48,6 +49,8 @@ fun SettingsScreen(viewModel: MainViewModel) {
     val stats by viewModel.deviceStats.collectAsState()
     val audit by viewModel.activity.collectAsState()
     var shizukuStatus by remember { mutableStateOf(viewModel.shizukuStatus()) }
+    val updateUi by viewModel.updateUi.collectAsState()
+    val autoUpdate by viewModel.autoUpdate.collectAsState()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -336,6 +339,57 @@ fun SettingsScreen(viewModel: MainViewModel) {
                     }
                 )
                 KeyValueRow("Models on disk", "${stats.modelStorageMb} MB")
+            }
+        }
+
+        item {
+            AppCard {
+                Text(
+                    text = "Updates",
+                    color = TextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = "Auto-check for updates", color = TextPrimary, fontSize = 13.sp)
+                        Text(
+                            text = "Downloads new builds from our GitHub releases",
+                            color = TextSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Switch(
+                        checked = autoUpdate,
+                        onCheckedChange = { viewModel.setAutoUpdate(it) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = TextPrimary,
+                            checkedTrackColor = NeonPurple,
+                            uncheckedTrackColor = BorderColor
+                        )
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(text = updateUi.message, color = TextSecondary, fontSize = 11.sp)
+                if (updateUi.progress > 0 && updateUi.progress < 100) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LinearProgressIndicator(progress = updateUi.progress / 100f)
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { viewModel.checkForUpdate() }) {
+                        Text("Check", color = TextSecondary, fontSize = 12.sp)
+                    }
+                    if (updateUi.release != null) {
+                        Button(
+                            onClick = { viewModel.downloadAndInstall() },
+                            colors = ButtonDefaults.buttonColors(containerColor = NeonPurple)
+                        ) {
+                            Text("Download & install", color = TextPrimary, fontSize = 12.sp)
+                        }
+                    }
+                }
             }
         }
 

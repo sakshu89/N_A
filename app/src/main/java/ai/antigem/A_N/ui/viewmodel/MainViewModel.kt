@@ -20,6 +20,9 @@ import ai.antigem.A_N.memory.LongTermMemory
 import ai.antigem.A_N.service.ANNotificationListener
 import ai.antigem.A_N.service.ANTileService
 import ai.antigem.A_N.shizuku.ShizukuBridge
+import ai.antigem.A_N.updates.UpdateManager
+import ai.antigem.A_N.updates.ReleaseInfo
+import androidx.core.content.FileProvider
 import android.os.PowerManager
 import ai.antigem.A_N.language.IndianLanguages
 import ai.antigem.A_N.deps.DependencyManager
@@ -74,6 +77,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val dependencies: DependencyManager = app.getDependencyManager()
     private val llm: LocalLlmEngine = app.getLlmEngine()
     private val ocr: OcrEngine = app.getOcrEngine()
+    private val updater = UpdateManager(context)
     private val stt = AndroidStt(context)
     private val tts = AndroidTts(context)
     private val handsFreeVoice = HandsFreeVoiceEngine(context)
@@ -171,6 +175,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         emptyList()
     }
 
+    data class UpdateUi(
+        val checking: Boolean = false,
+        val progress: Int = 0,
+        val message: String = "",
+        val release: ReleaseInfo? = null
+    )
+    private val _updateUi = MutableStateFlow(UpdateUi())
+    val updateUi: StateFlow<UpdateUi> = _updateUi.asStateFlow()
+    private val _autoUpdate = MutableStateFlow(false)
+    val autoUpdate: StateFlow<Boolean> = _autoUpdate.asStateFlow()
+
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
@@ -197,6 +212,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         CactusEngine.DependencyManagerHolder.instance = dependencies
         val prefs = context.getSharedPreferences("a_n_settings", Context.MODE_PRIVATE)
         _ttsEnabled.value = prefs.getBoolean("tts_enabled", false)
+        _autoUpdate.value = prefs.getBoolean("auto_update", false)
+        if (_autoUpdate.value) checkForUpdate()
         tts.onSpeechStart = {
             speakingNow = true
             _avatarVoiceLevel.value = 0.42f
@@ -745,6 +762,78 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun readNotifications(): String = ANNotificationListener.recent()
+
+    fun setAutoUpdate(enabled: Boolean) {
+        _autoUpdate.value = enabled
+        context.getSharedPreferences("a_n_settings", Context.MODE_PRIVATE)
+            .edit().putBoolean("auto_update", enabled).apply()
+        if (enabled) checkForUpdate()
+    }
+
+    fun checkForUpdate() {
+        if (_updateUi.value.checking) return
+        _updateUi.value = UpdateUi(checking = true, message = "Checking for updates…")
+        viewModelScope.launch {
+            val release = updater.check()
+            if (release == null) {
+                _updateUi.value = UpdateUi(message = "Could not reach the update server.")
+            } else if (!updater.isNewer(release)) {
+                _updateUi.value = UpdateUi(message = "You are up to date (${updater.currentVersion()}).")
+            } else {
+                _updateUi.value = UpdateUi(
+                    message = "Update ${release.tag} available · ${release.size / 1_000_000} MB",
+                    release = release
+                )
+                log("Update ${release.tag} available", "⬆️")
+            }
+        }
+    }
+
+    fun downloadAndInstall() {
+        val release = _updateUi.value.release ?: run {
+            checkForUpdate()
+            return
+        }
+        if (_updateUi.value.checking) return
+        _updateUi.value = _updateUi.value.copy(checking = true, progress = 0, message = "Downloading ${release.tag}…")
+        viewModelScope.launch {
+            try {
+                val file = updater.download(release) { p ->
+                    _updateUi.value = _updateUi.value.copy(progress = p)
+                }
+                _updateUi.value = _updateUi.value.copy(
+                    checking = false, progress = 100, message = "Installing ${release.tag}…"
+                )
+                installApk(file)
+            } catch (e: Exception) {
+                _updateUi.value = UpdateUi(message = "Update failed: ${e.message ?: "download error"}")
+            }
+        }
+    }
+
+    private fun installApk(file: java.io.File) {
+        try {
+            if (ShizukuBridge.granted()) {
+                val result = ShizukuBridge.run(
+                    "cp '${file.absolutePath}' /data/local/tmp/a_n_update.apk && " +
+                        "pm install -r -d /data/local/tmp/a_n_update.apk"
+                )
+                _updateUi.value = UpdateUi(message = result.take(300))
+                return
+            }
+            val uri = FileProvider.getUriForFile(
+                context, "${context.packageName}.fileprovider", file
+            )
+            val intent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            _updateUi.value = UpdateUi(message = "Confirm the installation on the next screen.")
+        } catch (e: Exception) {
+            _updateUi.value = UpdateUi(message = "Could not start install: ${e.message}")
+        }
+    }
 
     fun shizukuStatus(): String = ShizukuBridge.status()
 
