@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -13,25 +14,36 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import android.graphics.Color as AndroidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.A_N.ui.theme.*
 import ai.antigem.A_N.ui.models.*
+import ai.antigem.A_N.ui.viewmodel.MainViewModel
+import android.graphics.Color as AndroidColor
+import androidx.compose.foundation.BorderStroke
 
 @Composable
-fun HomeScreen() {
+fun HomeScreen(viewModel: MainViewModel) {
+    val chatMessages by viewModel.chatMessages.collectAsState()
+    val isProcessing by viewModel.isProcessing.collectAsState()
+    val systemStatus by viewModel.systemStatus.collectAsState()
+    val swarmModules by viewModel.swarmModules.collectAsState()
+    val recentActivity by viewModel.recentActivity.collectAsState()
+    val modelInfo by viewModel.modelInfo.collectAsState()
+    val memoryUsagePercent by viewModel.memoryUsagePercent.collectAsState()
+    val error by viewModel.error.collectAsState()
+
     var selectedTab by remember { mutableStateOf("home") }
     var selectedNav by remember { mutableStateOf("chat") }
+    var inputText by remember { mutableStateOf("") }
 
     val navItems = listOf(
         NavItem("💬", "Chat", "chat"),
@@ -46,15 +58,6 @@ fun HomeScreen() {
         NavItem("⚙️", "Settings", "settings"),
     )
 
-    val swarmModules = listOf(
-        SwarmModule("Bonsai", "1.7B Main Brain", "CPU + GPU", "🧠", "0xFF6C5ECF"),
-        SwarmModule("Needle", "Actions", "CPU", "🔧", "0xFF00D4FF"),
-        SwarmModule("Mirage", "Vision", "CPU", "👁️", "0xFF00FF88"),
-        SwarmModule("SmolVLM2", "Deep Vision", "CPU", "🔬", "0xFF00FF88"),
-        SwarmModule("Whistle", "STT", "CPU", "🎤", "0xFFFFD700"),
-        SwarmModule("Kokoro", "TTS", "CPU", "🔊", "0xFFFF4444"),
-    )
-
     val quickControls = listOf(
         QuickControl("📸", "Screenshot", "0xFF6C5ECF"),
         QuickControl("🎥", "Record Screen", "0xFF00D4FF"),
@@ -64,36 +67,8 @@ fun HomeScreen() {
         QuickControl("🔋", "Power Saver", "0xFF00FF88"),
     )
 
-    val chatMessages = listOf(
-        ChatMessage("1", Sender.Assistant, "Done! 🎵 Opening YouTube and playing lo-fi music...", "Just now",
-            card = CardData("Lo-fi Hip Hop Radio", "Now Playing", null, "Play")),
-        ChatMessage("2", Sender.User, "Show me a beautiful mountain", "2 min ago",
-            imageUrl = "mountain"),
-        ChatMessage("3", Sender.Assistant, "Here you go!", "2 min ago",
-            imageUrl = "mountain2"),
-    )
-
-    val modelInfo = listOf(
-        ModelInfo("Main Brain", "Bonsai 1.7B", "GPU Acceleration", "🧠"),
-        ModelInfo("Vision", "SmolVLM2-500M", null, "👁️"),
-        ModelInfo("Speech", "Whistle + Kokoro", null, "🔊"),
-        ModelInfo("Tools", "Needle 3", null, "🔧"),
-    )
-
-    val recentActivity = listOf(
-        RecentActivity("Just now", "Opened YouTube", "▶️"),
-        RecentActivity("2 min ago", "Searched: mountains", "🔍"),
-    )
-
-    val systemStatus = SystemStatus(
-        ramUsed = "3.1 GB",
-        ramTotal = "10.1 GB",
-        ramPercent = 31,
-        storageUsed = "78 GB",
-        storageTotal = "256 GB",
-        storagePercent = 30,
-        batteryPercent = 98,
-        batteryTime = "7h 45m"
+    val currentTasks = listOf(
+        CurrentTask("YouTube", "Playing", "Playing")
     )
 
     Column(
@@ -126,11 +101,16 @@ fun HomeScreen() {
                 SwarmModulesSection(swarmModules)
 
                 // Chat area
-                ChatSection(chatMessages)
+                ChatSection(chatMessages, isProcessing, inputText, onInputChange = { inputText = it },
+                    onSend = { viewModel.sendMessage(it); inputText = "" },
+                    onAction = { viewModel.executeChatAction(it) }
+                )
             }
 
             // Right panel
-            RightPanel(quickControls, modelInfo, recentActivity, systemStatus)
+            RightPanel(quickControls, modelInfo, recentActivity, systemStatus, memoryUsagePercent,
+                onQuickControl = { viewModel.executeQuickControl(it) }
+            )
         }
 
         // Bottom system status
@@ -138,6 +118,20 @@ fun HomeScreen() {
 
         // Bottom navigation bar
         BottomNavigationBar(selectedTab) { selectedTab = it }
+    }
+
+    // Show error if any
+    error?.let { errorMsg ->
+        AlertDialog(
+            onDismissRequest = { viewModel.clearError() },
+            title = { Text("Error", color = TextPrimary) },
+            text = { Text(errorMsg, color = TextSecondary) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.clearError() }) {
+                    Text("OK", color = NeonPurple)
+                }
+            }
+        )
     }
 }
 
@@ -158,7 +152,6 @@ fun TopHeader() {
         ) {
             // Left: App logo + name
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // Penguin icon placeholder
                 Text(text = "🐧", fontSize = 32.sp)
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
@@ -296,7 +289,6 @@ fun HeroBanner() {
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Penguin avatar
             Box(
                 modifier = Modifier
                     .size(64.dp)
@@ -424,7 +416,14 @@ fun SwarmModuleCard(module: SwarmModule) {
 }
 
 @Composable
-fun ChatSection(messages: List<ChatMessage>) {
+fun ChatSection(
+    messages: List<ChatMessage>,
+    isProcessing: Boolean,
+    inputText: String,
+    onInputChange: (String) -> Unit,
+    onSend: (String) -> Unit,
+    onAction: (String) -> Unit
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -438,10 +437,87 @@ fun ChatSection(messages: List<ChatMessage>) {
             items(messages) { message ->
                 ChatMessageBubble(message)
             }
+            if (isProcessing) {
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = NeonPurple,
+                            strokeWidth = 2.dp
+                        )
+                        Text(
+                            text = "Thinking...",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+                }
+            }
         }
 
         // Input bar
-        ChatInputBar()
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = SurfaceElevated,
+            border = BorderStroke(1.dp, BorderColor)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "Attach",
+                    tint = TextMuted
+                )
+                BasicTextField(
+                    value = inputText,
+                    onValueChange = onInputChange,
+                    modifier = Modifier.weight(1f),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
+                    decorationBox = { innerTextField ->
+                        if (inputText.isEmpty()) {
+                            Text(
+                                text = "Type your command...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextMuted
+                            )
+                        }
+                        innerTextField()
+                    }
+                )
+                Icon(
+                    imageVector = Icons.Default.Send,
+                    contentDescription = "Send",
+                    tint = NeonPurple,
+                    modifier = Modifier.clickable {
+                        if (inputText.isNotBlank()) {
+                            onSend(inputText)
+                        }
+                    }
+                )
+            }
+        }
+
+        // Bottom action buttons
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ActionButton("🔍", "Search Web") { onAction("Search Web") }
+            ActionButton("📸", "Take Screenshot") { onAction("Take Screenshot") }
+            ActionButton("📱", "Open App") { onAction("Open App") }
+            ActionButton("⚙️", "Settings") { onAction("Settings") }
+        }
     }
 }
 
@@ -480,7 +556,6 @@ fun ChatMessageBubble(message: ChatMessage) {
                 )
             }
 
-            // Card (e.g., YouTube card)
             message.card?.let { card ->
                 Spacer(modifier = Modifier.height(4.dp))
                 Surface(
@@ -528,59 +603,12 @@ fun ChatMessageBubble(message: ChatMessage) {
 }
 
 @Composable
-fun ChatInputBar() {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        shape = RoundedCornerShape(24.dp),
-        color = SurfaceElevated,
-        border = BorderStroke(1.dp, BorderColor)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = "Attach",
-                tint = TextMuted
-            )
-            Text(
-                text = "Type your command...",
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextMuted,
-                modifier = Modifier.weight(1f)
-            )
-            Icon(
-                imageVector = Icons.Default.Send,
-                contentDescription = "Send",
-                tint = NeonPurple
-            )
-        }
-    }
-
-    // Bottom action buttons
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        ActionButton("🔍", "Search Web")
-        ActionButton("📸", "Take Screenshot")
-        ActionButton("📱", "Open App")
-        ActionButton("⚙️", "Settings")
-    }
-}
-
-@Composable
-fun ActionButton(icon: String, label: String) {
+fun ActionButton(icon: String, label: String, onClick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(8.dp),
         color = SurfaceElevated,
-        border = BorderStroke(1.dp, BorderColor)
+        border = BorderStroke(1.dp, BorderColor),
+        modifier = Modifier.clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -598,7 +626,9 @@ fun RightPanel(
     quickControls: List<QuickControl>,
     modelInfo: List<ModelInfo>,
     recentActivity: List<RecentActivity>,
-    systemStatus: SystemStatus
+    systemStatus: SystemStatus,
+    memoryUsagePercent: Int,
+    onQuickControl: (QuickControl) -> Unit
 ) {
     Surface(
         modifier = Modifier.width(300.dp).fillMaxHeight(),
@@ -626,7 +656,7 @@ fun RightPanel(
                         Spacer(modifier = Modifier.height(8.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(quickControls) { control ->
-                                QuickControlButton(control)
+                                QuickControlButton(control) { onQuickControl(control) }
                             }
                         }
                     }
@@ -693,19 +723,18 @@ fun RightPanel(
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        // Circular progress
                         Box(
                             modifier = Modifier.size(80.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             CircularProgressIndicator(
-                                progress = systemStatus.ramPercent / 100f,
+                                progress = memoryUsagePercent / 100f,
                                 modifier = Modifier.size(80.dp),
                                 color = NeonPurple,
                                 strokeWidth = 8.dp
                             )
                             Text(
-                                text = "${systemStatus.ramPercent}%",
+                                text = "$memoryUsagePercent%",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary
                             )
@@ -793,10 +822,10 @@ fun RightPanel(
 }
 
 @Composable
-fun QuickControlButton(control: QuickControl) {
+fun QuickControlButton(control: QuickControl, onClick: () -> Unit) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(60.dp)
+        modifier = Modifier.width(60.dp).clickable(onClick = onClick)
     ) {
         Surface(
             modifier = Modifier.size(48.dp),
@@ -896,7 +925,6 @@ fun BottomNavigationBar(selected: String, onSelect: (String) -> Unit) {
 
             items.forEachIndexed { index, (icon, label) ->
                 if (index == 3) {
-                    // Center history button - glowing
                     Surface(
                         modifier = Modifier.size(56.dp),
                         shape = CircleShape,
