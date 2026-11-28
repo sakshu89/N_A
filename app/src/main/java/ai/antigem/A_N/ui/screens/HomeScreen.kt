@@ -121,14 +121,14 @@ fun HomeScreen(
                     .height(210.dp)
                     .clickable { avatarFullscreen = true }
             ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
+                Box(modifier = Modifier.fillMaxSize()) {
                     if (avatarFullscreen) {
-                        Box(modifier = Modifier.fillMaxWidth().background(SurfaceElevated))
+                        Box(modifier = Modifier.fillMaxSize().background(SurfaceElevated))
                     } else {
                         AvatarView(
                             state = avatarState.name,
                             voiceLevel = voiceLevel,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxSize()
                         )
                     }
                     Row(
@@ -326,11 +326,11 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .height(540.dp)
             ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
+                Box(modifier = Modifier.fillMaxSize()) {
                     AvatarView(
                         state = avatarState.name,
                         voiceLevel = voiceLevel,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxSize()
                     )
                     Row(modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)) {
                         Pill(text = avatarState.name, color = NeonCyan)
