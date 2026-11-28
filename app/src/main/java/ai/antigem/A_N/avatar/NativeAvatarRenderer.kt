@@ -34,7 +34,7 @@ class NativeAvatarRenderer : android.opengl.GLSurfaceView.Renderer {
 
     @Volatile var state: State = State.IDLE
     @Volatile var voiceLevel: Float = 0f
-    @Volatile var quality: Quality = Quality()
+    @Volatile var renderQuality: Quality = Quality()
     @Volatile var visible: Boolean = true
 
     private var programBody = 0
@@ -64,11 +64,11 @@ class NativeAvatarRenderer : android.opengl.GLSurfaceView.Renderer {
         programBody = buildProgram(BODY_VS, BODY_FS)
         programParticle = buildProgram(PARTICLE_VS, PARTICLE_FS)
         buildBody()
-        rebuildParticles(quality.particles)
+        rebuildParticles(renderQuality.particles)
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
-        val s = quality.scale.coerceIn(0.25f, 1f)
+        val s = renderQuality.scale.coerceIn(0.25f, 1f)
         GLES20.glViewport(0, 0, (width * s).toInt().coerceAtLeast(1), (height * s).toInt().coerceAtLeast(1))
         val aspect = width / height.coerceAtLeast(1).toFloat()
         Matrix.perspectiveM(projection, 0, 38f, aspect, 0.1f, 60f)
@@ -77,14 +77,14 @@ class NativeAvatarRenderer : android.opengl.GLSurfaceView.Renderer {
     }
 
     fun setQuality(q: Quality) {
-        quality = q
+        renderQuality = q
         if (particleVbo != 0 && q.particles != particleCount) rebuildParticles(q.particles)
     }
 
     override fun onDrawFrame(gl: GL10?) {
         val now = System.nanoTime()
         val dt = if (last == 0L) 0.016f else ((now - last) / 1_000_000_000f).coerceAtMost(0.05f)
-        if (quality.fps in 30..59 && now - last < 1_000_000_000L / quality.fps) return
+        if (renderQuality.fps in 30..59 && now - last < 1_000_000_000L / renderQuality.fps) return
         last = now
         time += dt
 
@@ -249,7 +249,7 @@ class NativeAvatarRenderer : android.opengl.GLSurfaceView.Renderer {
         GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0)
         GLES20.glUniform1f(uTime, time)
         GLES20.glUniform1f(uDissolve, dissolve)
-        GLES20.glUniform1f(uIntensity, intensity * quality.glow)
+        GLES20.glUniform1f(uIntensity, intensity * renderQuality.glow)
 
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, bodyVbo)
         GLES20.glEnableVertexAttribArray(aPos)
@@ -276,7 +276,7 @@ class NativeAvatarRenderer : android.opengl.GLSurfaceView.Renderer {
         GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0)
         GLES20.glUniform1f(uTime, time)
         GLES20.glUniform1f(uDissolve, dissolve)
-        GLES20.glUniform1f(uIntensity, intensity * quality.glow)
+        GLES20.glUniform1f(uIntensity, intensity * renderQuality.glow)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, particleVbo)
         val stride = 5 * 4
         GLES20.glEnableVertexAttribArray(aBase)
