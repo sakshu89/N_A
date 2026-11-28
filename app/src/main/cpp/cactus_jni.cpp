@@ -9,7 +9,7 @@ JNIEXPORT jint JNICALL
 Java_ai_antigem_A_1_N_cactus_CactusNative_load(JNIEnv* env, jclass, jbyteArray data) {
     if (data == nullptr) return -1;
     jsize n = env->GetArrayLength(data);
-    unsigned char* buf = static_cast<unsigned char*>(env->GetByteArrayElements(data, nullptr));
+    unsigned char* buf = reinterpret_cast<unsigned char*>(env->GetByteArrayElements(data, nullptr));
     int r = cactus_load(buf, static_cast<unsigned long long>(n));
     env->ReleaseByteArrayElements(data, reinterpret_cast<jbyte*>(buf), JNI_ABORT);
     return r;
@@ -50,7 +50,7 @@ Java_ai_antigem_A_1_N_cactus_CactusNative_describeNative(JNIEnv* env, jclass,
         jbyteArray rgb, jint width, jint height) {
     if (rgb == nullptr) return env->NewStringUTF("No image");
     jsize n = env->GetArrayLength(rgb);
-    unsigned char* data = static_cast<unsigned char*>(env->GetByteArrayElements(rgb, nullptr));
+    unsigned char* data = reinterpret_cast<unsigned char*>(env->GetByteArrayElements(rgb, nullptr));
     const int cap = 32768;
     char* out = static_cast<char*>(calloc(cap, 1));
     int r = cactus_describe(data, width, height, "{}", "en", nullptr, out, cap);
