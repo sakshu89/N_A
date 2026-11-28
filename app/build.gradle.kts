@@ -133,8 +133,8 @@ val stlJniDir = layout.buildDirectory.dir("generated/stlJniLibs")
 
 val copyLibCxxShared = tasks.register<Copy>("copyLibCxxShared") {
     val host = when {
-        System.getProperty("os.name").lowercase().contains("win") -> "windows-x86_64"
-        System.getProperty("os.name").lowercase().contains("mac") -> "darwin-x86_64"
+        System.getProperty("os.name").toLowerCase().contains("win") -> "windows-x86_64"
+        System.getProperty("os.name").toLowerCase().contains("mac") -> "darwin-x86_64"
         else -> "linux-x86_64"
     }
     from(
