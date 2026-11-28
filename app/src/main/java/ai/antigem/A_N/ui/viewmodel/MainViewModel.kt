@@ -16,6 +16,10 @@ import ai.antigem.A_N.LinuxApplication
 import ai.antigem.A_N.avatar.AvatarSettings
 import ai.antigem.A_N.cactus.CactusEngine
 import ai.antigem.A_N.deps.AiComponent
+import ai.antigem.A_N.memory.LongTermMemory
+import ai.antigem.A_N.service.ANNotificationListener
+import ai.antigem.A_N.service.ANTileService
+import android.os.PowerManager
 import ai.antigem.A_N.language.IndianLanguages
 import ai.antigem.A_N.deps.DependencyManager
 import ai.antigem.A_N.deps.InstallState
@@ -241,6 +245,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 timestamp = now()
             )
         )
+        // Long-term local memory — never leaves the device.
+        try {
+            app.getMemoryEngine().storeLongTerm(
+                LongTermMemory(
+                    id = "mem_${System.currentTimeMillis()}",
+                    content = text,
+                    embedding = null,
+                    tags = listOf(replyLanguageFor(text)),
+                    importance = 0.5f,
+                    createdAt = System.currentTimeMillis(),
+                    lastAccessed = System.currentTimeMillis()
+                )
+            )
+        } catch (_: Exception) {
+        }
 
         if (!dependencies.isInstalled(ModelCatalog.CHAT_MODEL)) {
             addMessage(
@@ -453,6 +472,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun setHandsFree(enabled: Boolean) {
         _handsFree.value = enabled
+        ANTileService.enabled = enabled
         if (!enabled) {
             stopVoice()
             tts.stop()
@@ -641,6 +661,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 charging = charging,
                 modelStorageMb = dependencies.installedBytes() / (1024 * 1024)
             )
+            // Battery / thermal aware scaling: keep the companion smooth by
+            // dropping the avatar renderer before the phone throttles.
+            try {
+                val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+                val thermal = if (android.os.Build.VERSION.SDK_INT >= 29) pm.currentThermalStatus else 0
+                if (next.batteryPercent in 0..15 && !next.charging || thermal >= PowerManager.THERMAL_STATUS_MODERATE) {
+                    if (AvatarSettings.quality.value.scale > 0.5f) AvatarSettings.applyProfile("low")
+                }
+            } catch (_: Exception) {
+            }
             // Only recompose when something actually changed -> smoother UI.
             if (next != _deviceStats.value) _deviceStats.value = next
         } catch (_: Exception) {
@@ -700,6 +730,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             json
         }
     }
+
+    private fun replyLanguageFor(text: String): String =
+        IndianLanguages.replyLanguage(text, _replyLocale.value).tag
+
+    /** Recall things the user told N_A earlier. */
+    fun recallMemory(query: String): String = try {
+        val hits = app.getMemoryEngine().searchLongTerm(query, 5)
+        if (hits.isEmpty()) "I don't remember anything about that yet."
+        else hits.joinToString("\n") { "• " + it.content }
+    } catch (_: Exception) {
+        "My memory isn't available right now."
+    }
+
+    fun readNotifications(): String = ANNotificationListener.recent()
 
     fun setWakeWord(enabled: Boolean) {
         _wakeWord.value = enabled
@@ -857,6 +901,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                 } catch (e: Exception) { _error.value = e.message ?: "Could not send message." }
+            }
+            "recall_memory" -> {
+                _toolOutput.value = recallMemory(slot.params)
+            }
+            "read_notifications" -> {
+                _toolOutput.value = readNotifications()
             }
             else -> _error.value = "Unknown slot action: ${slot.action}"
         }

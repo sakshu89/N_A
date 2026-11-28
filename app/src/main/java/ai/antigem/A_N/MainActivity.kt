@@ -23,6 +23,19 @@ class MainActivity : ComponentActivity() {
                 ANApp(viewModel = viewModel)
             }
         }
+        if (intent?.getBooleanExtra("toggle_handsfree", false) == true) {
+            viewModel.setHandsFree(!viewModel.handsFree.value)
+            intent.removeExtra("toggle_handsfree")
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("toggle_handsfree", false)) {
+            viewModel.setHandsFree(!viewModel.handsFree.value)
+            intent.removeExtra("toggle_handsfree")
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
