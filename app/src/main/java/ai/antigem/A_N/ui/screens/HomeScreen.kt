@@ -416,7 +416,7 @@ fun SwarmModuleCard(module: SwarmModule) {
 }
 
 @Composable
-fun ChatSection(
+fun ColumnScope.ChatSection(
     messages: List<ChatMessage>,
     isProcessing: Boolean,
     inputText: String,
