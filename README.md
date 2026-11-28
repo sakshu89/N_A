@@ -30,7 +30,7 @@ Android project.
 - **Android Studio** Hedgehog (2023.1.1) or later
 - **JDK 17** or later
 - **Android SDK** 33 (API level 33)
-- **Kotlin** 1.8.20 (included via Gradle)
+- **Kotlin** 1.8.22 (included via Gradle)
 - **Android Gradle Plugin** 7.4.2
 
 ### Windows
