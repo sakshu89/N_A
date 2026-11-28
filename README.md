@@ -1,148 +1,130 @@
-# A_N — Local AI Engine for Android
+# A_N — Local AI Engine
 
-A_N is an advanced autonomous, modular, local-first AI engine for Android.
-It runs entirely on-device without requiring paid APIs.
+A_N is a local-first AI engine with three build targets:
 
-## Features
+| Platform | Artifact | Runtime |
+|----------|----------|---------|
+| Android  | `.apk`   | Android 7.0+ (API 24+) |
+| Windows  | `.exe`   | Windows 10/11 (bundled JRE 17) |
+| Linux    | `.deb`   | Debian/Ubuntu x86_64 (bundled JRE 17) |
 
-- **Main Brain**: Local LLM with reasoning, planning, and tool calling
-- **Model Manager**: Autonomous hardware detection, model download, and optimization
-- **Tool Registry**: Universal dynamic tool system with 15+ built-in tools
-- **Needle**: Action/tool specialist for structured execution
-- **Vision/OCR**: Screen understanding and text recognition
-- **Voice Engine**: STT and TTS with local models
-- **Memory Engine**: Short-term, working, long-term, episodic, and skill memory
-- **Skill Engine**: Autonomous skill discovery, installation, and sandbox testing
-- **Web Discovery**: Search for skills, models, and tools from trusted sources
-- **Security Broker**: Checksum verification, permission analysis, audit logs
-- **Automation Engine**: Task execution with retry, rollback, and emergency stop
-- **Acceleration Manager**: CPU/GPU/NPU detection and backend benchmarking
+The Android app contains the full engine architecture (Brain, model manager,
+tools, memory, skills, security, automation, vision, voice, Compose UI).
+The Windows and Linux builds are native desktop shells packaged with
+`jpackage`; they provide the desktop UI and local command engine. Android-only
+capabilities (screen control, app automation, accessibility, MediaProjection)
+run only in the APK.
 
-## Building the Android APK (Linux & Windows)
+## Download
 
-A_N is an **Android application**, so the runnable artifact is an `.apk`.
-Linux and Windows are supported as build machines (see below); they produce the
-same Android APK. Native `.deb` / `.exe` desktop builds are not produced by this
-Android project.
+Builds are produced automatically by GitHub Actions:
 
-### Prerequisites
+- **Releases:** https://github.com/sakshu89/N_A/releases
+- **Actions artifacts:** https://github.com/sakshu89/N_A/actions
 
-- **Android Studio** Hedgehog (2023.1.1) or later
-- **JDK 17** or later
-- **Android SDK** 33 (API level 33)
-- **Kotlin** 1.8.22 (included via Gradle)
-- **Android Gradle Plugin** 7.4.2
-
-### Windows
-
-1. Install [Android Studio](https://developer.android.com/studio)
-2. Clone this repository:
-   ```cmd
-   git clone <repo-url> A_N
-   cd A_N
-   ```
-3. Open the project in Android Studio
-4. Sync Gradle (File → Sync Project with Gradle Files)
-5. Run on device/emulator: Run → Run 'app'
-
-### Linux
-
-1. Install Android Studio or Android SDK command-line tools
-2. Clone this repository:
-   ```bash
-   git clone <repo-url> A_N
-   cd A_N
-   ```
-3. Build from command line:
-   ```bash
-   ./gradlew assembleDebug
-   ```
-4. Install on device:
-   ```bash
-   adb install app/build/outputs/apk/debug/app-debug.apk
-   ```
-
-### Gradle Wrapper
-
-This project includes the Gradle Wrapper, so you don't need to install Gradle separately.
-The wrapper will automatically download Gradle 7.6.3 on first build.
-
-### Building from Command Line
+Install:
 
 ```bash
-# Debug build
-./gradlew assembleDebug
+# Android
+adb install A_N-android.apk
 
-# Release build (requires keystore configuration)
-./gradlew assembleRelease
+# Linux (Debian/Ubuntu)
+sudo dpkg -i A_N-linux-1.0.0.deb
 
-# Run tests
-./gradlew test
-
-# Clean build
-./gradlew clean
+# Windows
+# Run A_N-1.0.0.exe and follow the installer
 ```
 
-### Project Structure
+## Repository layout
 
 ```
 A_N/
-├── app/
-│   ├── src/
-│   │   ├── main/
-│   │   │   ├── java/ai/antigem/A_N/
-│   │   │   │   ├── brain/          # Brain + Acceleration
-│   │   │   │   ├── model/          # Model Registry + Manager
-│   │   │   │   ├── tool/           # Tool Registry + Standard Tools
-│   │   │   │   ├── needle/         # Needle Action Engine
-│   │   │   │   ├── vision/         # Vision/OCR Manager
-│   │   │   │   ├── voice/          # Voice/STT/TTS Manager
-│   │   │   │   ├── memory/         # Memory Engine
-│   │   │   │   ├── skill/          # Skill Manager
-│   │   │   │   ├── security/       # Security Broker
-│   │   │   │   ├── automation/     # Automation Engine
-│   │   │   │   ├── provider/       # AI Provider Abstraction
-│   │   │   │   ├── web/            # Web Discovery
-│   │   │   │   └── ui/             # Compose UI
-│   │   │   ├── res/                # Resources
-│   │   │   └── AndroidManifest.xml
-│   │   └── test/                   # Unit Tests
-│   ├── build.gradle.kts
-│   └── proguard-rules.pro
+├── app/                  Android application (Kotlin + Jetpack Compose)
+├── desktop/              Desktop application (Kotlin + Swing, JVM 17)
+├── .github/workflows/    CI that builds .apk, .deb and .exe
 ├── build.gradle.kts
 ├── settings.gradle.kts
-├── gradle.properties
 └── gradlew / gradlew.bat
 ```
 
-### Architecture
+## Requirements
+
+- **JDK 17** (CI uses Temurin 17)
+- **Android SDK** 33 (for the APK)
+- **Gradle Wrapper** included (Gradle 7.6.3, no separate install)
+- **Kotlin** 1.8.22
+- **Android Gradle Plugin** 7.4.2
+
+Linux packaging also needs `fakeroot`; Windows packaging needs the WiX Toolset
+(both are installed automatically in CI).
+
+## Build
+
+### Android APK
+
+```bash
+./gradlew :app:assembleDebug
+# Output: app/build/outputs/apk/debug/app-debug.apk
+```
+
+### Linux .deb
+
+```bash
+./gradlew :desktop:jar
+mkdir -p dist
+jpackage --type deb --name a-n --app-version 1.0.0 \
+  --vendor "A_N" --description "A_N Local AI Engine" \
+  --input desktop/build/libs --main-jar desktop.jar \
+  --main-class ai.antigem.an.desktop.MainKt \
+  --dest dist --linux-shortcut
+```
+
+### Windows .exe
+
+```bat
+gradlew.bat :desktop:jar
+jpackage --type exe --name A_N --app-version 1.0.0 ^
+  --vendor "A_N" --description "A_N Local AI Engine" ^
+  --input desktop\build\libs --main-jar desktop.jar ^
+  --main-class ai.antigem.an.desktop.MainKt ^
+  --dest dist --win-shortcut --win-menu
+```
+
+## Android engine architecture
 
 ```
 A_N
 ├── Main Brain (reasoning, planning, routing)
-├── Model Manager (hardware detection, download, benchmarking)
+├── Model Manager (hardware detection, registry, loading)
 ├── Tool Registry (dynamic tool discovery and execution)
 ├── Needle (action/tool specialist)
 ├── Vision/OCR Engine (screen understanding)
-├── Voice Engine (STT/TTS)
+├── Voice Engine (STT/TTS interfaces)
 ├── Memory Engine (short/working/long-term/episodic/skill)
-├── Skill Engine (autonomous skill discovery and installation)
+├── Skill Engine (discovery, checksums, sandbox testing)
 ├── Web Research Engine (skill/model/tool discovery)
-├── Automation Engine (task execution with recovery)
+├── Automation Engine (retry, rollback, emergency stop)
 ├── Security/Permission Broker (checksums, permissions, audit)
 ├── Acceleration Manager (CPU/GPU/NPU detection)
 ├── Provider Abstraction (local + optional cloud)
 └── UI (Jetpack Compose, AMOLED theme)
 ```
 
-### License
+## Desktop shell
 
-This project is provided as-is for educational and development purposes.
+The desktop module is intentionally small and dependency-free:
 
-### Notes
+- Dark AMOLED-style Swing UI
+- Local command engine: `help`, `system`, `models`, `tools`, `version`, `echo`
+- Real runtime details (OS, architecture, cores, memory)
+- No cloud calls and no bundled model files
 
-- Core functionality works **without paid APIs** — all models run locally
-- UI design based on uploaded reference image (AMOLED black, glass panels, neon effects)
-- The app requires Android 7.0 (API 24) or later
-- GPU acceleration is used when beneficial; CPU is default for specialists
-- Low-memory protection keeps the app usable on constrained devices
+Free-form inference needs a model runtime that is not bundled in this desktop
+build; the shell reports that honestly instead of pretending to run a model.
+
+## Notes
+
+- Core Android functionality works without paid APIs.
+- No API keys are hard-coded.
+- Low-memory protection is implemented in the Android UI layer.
+- The Android UI follows the supplied AMOLED/neon reference design.

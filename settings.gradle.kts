@@ -2,7 +2,7 @@ pluginManagement {
     repositories {
         google()
         mavenCentral()
-        maven("https://plugins.gradle.org/m2/")
+        gradlePluginPortal()
     }
 }
 
@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "A_N"
 include(":app")
+include(":desktop")
