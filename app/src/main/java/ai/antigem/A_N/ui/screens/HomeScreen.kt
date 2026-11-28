@@ -63,6 +63,7 @@ fun HomeScreen(
     val activity by viewModel.activity.collectAsState()
     val avatarState by viewModel.avatarState.collectAsState()
     val voiceLevel by viewModel.avatarVoiceLevel.collectAsState()
+    val handsFree by viewModel.handsFree.collectAsState()
     var avatarFullscreen by remember { mutableStateOf(false) }
 
     val chatModel = components.firstOrNull { it.component.id == ModelCatalog.CHAT_MODEL.id }
@@ -112,6 +113,7 @@ fun HomeScreen(
             }
         }
 
+        if (handsFree) {
         item {
             Surface(
                 color = SurfaceElevated,
@@ -151,6 +153,7 @@ fun HomeScreen(
                     )
                 }
             }
+        }
         }
 
         item {
@@ -317,7 +320,7 @@ fun HomeScreen(
         }
     }
 
-    if (avatarFullscreen) {
+    if (avatarFullscreen && handsFree) {
         Dialog(onDismissRequest = { avatarFullscreen = false }) {
             Surface(
                 color = SurfaceElevated,

@@ -13,6 +13,7 @@ import android.os.StatFs
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ai.antigem.A_N.LinuxApplication
+import ai.antigem.A_N.avatar.AvatarSettings
 import ai.antigem.A_N.deps.AiComponent
 import ai.antigem.A_N.deps.DependencyManager
 import ai.antigem.A_N.deps.InstallState
@@ -80,6 +81,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val avatarVoiceLevel: StateFlow<Float> = _avatarVoiceLevel.asStateFlow()
     private val _extremeMode = MutableStateFlow(false)
     val extremeMode: StateFlow<Boolean> = _extremeMode.asStateFlow()
+    private val _handsFree = MutableStateFlow(false)
+    val handsFree: StateFlow<Boolean> = _handsFree.asStateFlow()
     private var firstTokenSeen = false
     private var speakingNow = false
 
@@ -143,6 +146,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val info: StateFlow<String?> = _info.asStateFlow()
 
     init {
+        AvatarSettings.init(context)
         val prefs = context.getSharedPreferences("a_n_settings", Context.MODE_PRIVATE)
         _ttsEnabled.value = prefs.getBoolean("tts_enabled", false)
         tts.onSpeechStart = {
@@ -154,6 +158,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             speakingNow = false
             _avatarVoiceLevel.value = 0f
             applyAvatarState()
+            // Hands-free: keep the conversation going without another tap.
+            if (_handsFree.value) {
+                viewModelScope.launch {
+                    delay(350)
+                    if (_handsFree.value) startVoice()
+                }
+            }
         }
         if (_ttsEnabled.value) tts.initialize()
 
@@ -232,7 +243,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 finishMessage(assistantId, answer.ifBlank { "…" }, MessageStatus.Done)
                 log("Answered a question", "💬")
-                if (_ttsEnabled.value) speak(answer)
+                if (_ttsEnabled.value || _handsFree.value) speak(answer)
             } catch (e: Exception) {
                 finishMessage(
                     assistantId,
@@ -365,6 +376,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             tts.stop()
         }
+    }
+
+    /**
+     * Hands-free mode: avatar is visible, listening restarts automatically,
+     * and every answer is spoken aloud. One activation, no repeated taps.
+     */
+    fun setHandsFree(enabled: Boolean) {
+        _handsFree.value = enabled
+        if (!enabled) {
+            stopVoice()
+            tts.stop()
+            speakingNow = false
+            _avatarVoiceLevel.value = 0f
+        } else {
+            startVoice()
+        }
+        applyAvatarState()
+        log(if (enabled) "Hands-free mode on" else "Hands-free mode off", "🎙️")
     }
 
     /** User-controlled autonomous/extreme mode for the avatar. */
