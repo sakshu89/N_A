@@ -76,6 +76,22 @@ screen. On wide windows a side rail replaces the bottom bar. Nothing is a
 squeezed desktop layout. Real system data is shown (memory, storage, battery,
 model storage); no fake metrics. No chain-of-thought is exposed.
 
+### Adaptive display & smoothness
+
+All three targets render smoothly on any device. No hard-coded 60Hz.
+
+**Android:** `AdaptiveDisplay` requests the highest refresh mode the panel
+supports (60/90/120Hz…) via `WindowManager.LayoutParams.preferredRefreshRate`,
+re-applied on resume and on configuration change (rotation, split-screen,
+folding). Compose layout adapts to width; re-composition is reduced by only
+emitting changed state.
+
+**Windows + Linux:** shared Kotlin/JVM `AdaptiveDisplay` — responsive sizing
+from real screen bounds + work area, HiDPI density scaling, double-buffered
+painting, renders in sync with the panel's reported refresh rate. On desktop
+OSes the OS owns the monitor's refresh; the app reads it and paints smoothly
+and never claims to change the mode.
+
 ### Privacy
 
 No analytics, no accounts, no API keys, no cloud inference. The only network use
