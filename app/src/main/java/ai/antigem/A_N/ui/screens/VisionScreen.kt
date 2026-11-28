@@ -115,6 +115,9 @@ fun VisionScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                     OutlinedButton(onClick = { picker.launch("image/*") }) {
                         Text("Pick image", color = TextPrimary)
                     }
+                    OutlinedButton(onClick = { viewModel.startCameraMode() }) {
+                        Text("Camera mode", color = TextPrimary)
+                    }
                 }
             }
         }

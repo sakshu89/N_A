@@ -53,6 +53,7 @@ enum class AppTab(val label: String, val icon: String) {
     CHAT("Chat", "💬"),
     MODELS("AI", "🧠"),
     TOOLS("Tools", "🔧"),
+    SLOTS("Slots", "🧩"),
     SETTINGS("More", "⚙️")
 }
 
@@ -64,6 +65,7 @@ fun ANApp(viewModel: MainViewModel) {
 
     val error by viewModel.error.collectAsState()
     val info by viewModel.info.collectAsState()
+    val cameraMode by viewModel.cameraMode.collectAsState()
 
     BoxWithConstraints(
         modifier = Modifier
@@ -95,7 +97,9 @@ fun ANApp(viewModel: MainViewModel) {
                     }
                 }
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    if (visionOpen) {
+                    if (cameraMode) {
+                        CameraScreen(viewModel, onClose = { /* VM closes it */ })
+                    } else if (visionOpen) {
                         VisionScreen(viewModel, onBack = { visionOpen = false })
                     } else {
                         when (current) {
@@ -107,6 +111,7 @@ fun ANApp(viewModel: MainViewModel) {
                             AppTab.CHAT -> ChatScreen(viewModel)
                             AppTab.MODELS -> ModelsScreen(viewModel)
                             AppTab.TOOLS -> ToolsScreen(viewModel)
+                            AppTab.SLOTS -> SlotsScreen(viewModel)
                             AppTab.SETTINGS -> SettingsScreen(viewModel)
                         }
                     }
@@ -136,6 +141,25 @@ fun ANApp(viewModel: MainViewModel) {
             confirmButton = {
                 TextButton(onClick = { viewModel.clearInfo() }) {
                     Text("OK", color = NeonPurple)
+                }
+            }
+        )
+    }
+
+    val pending by viewModel.pendingAction.collectAsState()
+    pending?.let { action ->
+        AlertDialog(
+            onDismissRequest = { viewModel.cancelPendingAction() },
+            title = { Text(action.title, color = TextPrimary) },
+            text = { Text("${action.detail}\n\nThis will act outside A_N. Send it?", color = TextSecondary) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmPendingAction() }) {
+                    Text("Send", color = NeonPurple)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.cancelPendingAction() }) {
+                    Text("Cancel", color = TextSecondary)
                 }
             }
         )

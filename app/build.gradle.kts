@@ -24,7 +24,7 @@ android {
     // Shared Three.js holographic avatar asset (same source for desktop).
     sourceSets {
         getByName("main") {
-            assets.srcDirs("$rootDir/avatar")
+            assets.srcDirs("$rootDir/avatar", "$rootDir/mobile-assets")
         }
     }
 
@@ -84,6 +84,14 @@ dependencies {
 
     // Offline text recognition (OCR) for the Vision tab.
     implementation("com.google.mlkit:text-recognition:16.0.0")
+
+    // Jarvis-style camera mode: MediaPipe hand tracking + CameraX.
+    implementation("com.google.mediapipe:tasks-vision:0.10.28")
+    val camerax = "1.2.3"
+    implementation("androidx.camera:camera-core:$camerax")
+    implementation("androidx.camera:camera-camera2:$camerax")
+    implementation("androidx.camera:camera-lifecycle:$camerax")
+    implementation("androidx.camera:camera-view:$camerax")
 
     testImplementation("junit:junit:4.13.2")
 }

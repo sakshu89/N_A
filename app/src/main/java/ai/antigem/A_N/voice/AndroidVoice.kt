@@ -21,7 +21,7 @@ class AndroidStt(private val context: Context) {
 
     private var recognizer: SpeechRecognizer? = null
     private var onPartial: ((String) -> Unit)? = null
-    private var onFinal: ((String) -> Unit)? = null
+    private var onFinal: ((String, String) -> Unit)? = null
     private var onError: ((String) -> Unit)? = null
 
     fun isAvailable(): Boolean = try {
@@ -32,7 +32,7 @@ class AndroidStt(private val context: Context) {
 
     fun start(
         onPartial: (String) -> Unit,
-        onFinal: (String) -> Unit,
+        onFinal: (String, String) -> Unit,
         onError: (String) -> Unit
     ): Boolean {
         if (!isAvailable()) {
@@ -64,10 +64,12 @@ class AndroidStt(private val context: Context) {
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()
                         ?.trim()
+                    val lang = results?.getString(RecognizerIntent.EXTRA_LANGUAGE)
+                        ?: Locale.getDefault().toLanguageTag()
                     if (text.isNullOrEmpty()) {
                         onError("I didn't catch that. Try again.")
                     } else {
-                        onFinal(text)
+                        onFinal(text, lang)
                     }
                     cleanup()
                 }

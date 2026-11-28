@@ -39,6 +39,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
     val ttsEnabled by viewModel.ttsEnabled.collectAsState()
     val extreme by viewModel.extremeMode.collectAsState()
     val handsFree by viewModel.handsFree.collectAsState()
+    val wakeWord by viewModel.wakeWord.collectAsState()
     val avatarQuality by AvatarSettings.quality.collectAsState()
     val stats by viewModel.deviceStats.collectAsState()
 
@@ -103,6 +104,30 @@ fun SettingsScreen(viewModel: MainViewModel) {
                     Switch(
                         checked = handsFree,
                         onCheckedChange = { viewModel.setHandsFree(it) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = TextPrimary,
+                            checkedTrackColor = NeonPurple,
+                            uncheckedTrackColor = BorderColor
+                        )
+                    )
+                }
+            }
+        }
+
+        item {
+            AppCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = "Hey Ultron wake word", color = TextPrimary, fontSize = 13.sp)
+                        Text(
+                            text = "Continuous listening for the wake phrase",
+                            color = TextSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Switch(
+                        checked = wakeWord,
+                        onCheckedChange = { viewModel.setWakeWord(it) },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = TextPrimary,
                             checkedTrackColor = NeonPurple,

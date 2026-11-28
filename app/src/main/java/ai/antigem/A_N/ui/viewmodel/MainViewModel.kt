@@ -20,6 +20,10 @@ import ai.antigem.A_N.deps.InstallState
 import ai.antigem.A_N.deps.ModelCatalog
 import ai.antigem.A_N.llm.LocalLlmEngine
 import ai.antigem.A_N.service.ANAccessibilityService
+import ai.antigem.A_N.slots.SlotRepository
+import ai.antigem.A_N.slots.ToolSlot
+import ai.antigem.A_N.slots.SkillSlot
+import ai.antigem.A_N.slots.SlotPack
 import ai.antigem.A_N.ui.models.AvatarState
 import ai.antigem.A_N.ui.models.ChatMessage
 import ai.antigem.A_N.ui.models.ComponentUi
@@ -29,6 +33,7 @@ import ai.antigem.A_N.ui.models.RecentActivity
 import ai.antigem.A_N.ui.models.Sender
 import ai.antigem.A_N.voice.AndroidStt
 import ai.antigem.A_N.voice.AndroidTts
+import ai.antigem.A_N.voice.HandsFreeVoiceEngine
 import ai.antigem.A_N.vision.OcrEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -64,6 +69,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val ocr: OcrEngine = app.getOcrEngine()
     private val stt = AndroidStt(context)
     private val tts = AndroidTts(context)
+    private val handsFreeVoice = HandsFreeVoiceEngine(context)
+    private val slots = SlotRepository(context)
+
+    data class PendingAction(val id: String, val title: String, val detail: String, val slot: ToolSlot)
+
+    private val _pendingAction = MutableStateFlow<PendingAction?>(null)
+    val pendingAction: StateFlow<PendingAction?> = _pendingAction.asStateFlow()
+    private val _slotPack = MutableStateFlow(slots.pack)
+    val slotPack: StateFlow<SlotPack> = _slotPack.asStateFlow()
 
     private var generationJob: Job? = null
 
@@ -83,6 +97,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val extremeMode: StateFlow<Boolean> = _extremeMode.asStateFlow()
     private val _handsFree = MutableStateFlow(false)
     val handsFree: StateFlow<Boolean> = _handsFree.asStateFlow()
+    private val _replyLocale = MutableStateFlow("en-IN")
+    val replyLocale: StateFlow<String> = _replyLocale.asStateFlow()
+    private val _wakeWord = MutableStateFlow(false)
+    val wakeWord: StateFlow<Boolean> = _wakeWord.asStateFlow()
+    private var listeningForWake = false
+    private val _cameraMode = MutableStateFlow(false)
+    val cameraMode: StateFlow<Boolean> = _cameraMode.asStateFlow()
+    private val _gesture = MutableStateFlow("NONE")
+    val gesture: StateFlow<String> = _gesture.asStateFlow()
     private var firstTokenSeen = false
     private var speakingNow = false
 
@@ -145,6 +168,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _info = MutableStateFlow<String?>(null)
     val info: StateFlow<String?> = _info.asStateFlow()
 
+    private val onSpeechEnded: () -> Unit = {
+        speakingNow = false
+        _avatarVoiceLevel.value = 0f
+        applyAvatarState()
+        if (_handsFree.value || _wakeWord.value) {
+            viewModelScope.launch {
+                delay(350)
+                if (_handsFree.value || _wakeWord.value) {
+                    listeningForWake = _wakeWord.value
+                    startVoice()
+                }
+            }
+        }
+    }
+
     init {
         AvatarSettings.init(context)
         val prefs = context.getSharedPreferences("a_n_settings", Context.MODE_PRIVATE)
@@ -154,18 +192,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _avatarVoiceLevel.value = 0.42f
             applyAvatarState()
         }
-        tts.onSpeechEnd = {
-            speakingNow = false
-            _avatarVoiceLevel.value = 0f
+        tts.onSpeechEnd = onSpeechEnded
+        handsFreeVoice.onStart = {
+            speakingNow = true
+            _avatarVoiceLevel.value = 0.42f
             applyAvatarState()
-            // Hands-free: keep the conversation going without another tap.
-            if (_handsFree.value) {
-                viewModelScope.launch {
-                    delay(350)
-                    if (_handsFree.value) startVoice()
-                }
-            }
         }
+        handsFreeVoice.onEnd = onSpeechEnded
         if (_ttsEnabled.value) tts.initialize()
 
         dependencies.refresh()
@@ -243,7 +276,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 finishMessage(assistantId, answer.ifBlank { "…" }, MessageStatus.Done)
                 log("Answered a question", "💬")
-                if (_ttsEnabled.value || _handsFree.value) speak(answer)
+                if (_handsFree.value) {
+                    handsFreeVoice.speak(answer, _replyLocale.value)
+                } else if (_ttsEnabled.value) {
+                    speak(answer)
+                }
             } catch (e: Exception) {
                 finishMessage(
                     assistantId,
@@ -342,11 +379,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _voicePartial.value = ""
         val started = stt.start(
             onPartial = { _voicePartial.value = it },
-            onFinal = { text ->
+            onFinal = { text, lang ->
                 _voicePartial.value = ""
                 _voiceListening.value = false
+                _replyLocale.value = lang
                 applyAvatarState()
-                sendMessage(text)
+                if (_wakeWord.value && listeningForWake) {
+                    val lower = text.lowercase()
+                    if (lower.contains("hey ultron") || lower.contains("ultron")) {
+                        listeningForWake = false
+                        val command = lower.substringAfter("ultron", "").trim()
+                        if (command.contains("camera")) {
+                            startCameraMode()
+                        } else if (command.isNotEmpty()) {
+                            sendMessage(command)
+                        } else {
+                            viewModelScope.launch { delay(200); startVoice() }
+                        }
+                    } else {
+                        viewModelScope.launch { delay(200); if (_wakeWord.value) startVoice() }
+                    }
+                } else {
+                    sendMessage(text)
+                }
             },
             onError = { message ->
                 _voicePartial.value = ""
@@ -390,6 +445,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             speakingNow = false
             _avatarVoiceLevel.value = 0f
         } else {
+            handsFreeVoice.initialize()
             startVoice()
         }
         applyAvatarState()
@@ -601,6 +657,124 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return file.absolutePath
     }
 
+    fun setWakeWord(enabled: Boolean) {
+        _wakeWord.value = enabled
+        listeningForWake = enabled
+        if (enabled) { handsFreeVoice.initialize(); startVoice() } else stopVoice()
+        log(if (enabled) "Wake word 'Hey Ultron' on" else "Wake word off", "🎙️")
+    }
+
+    fun startCameraMode() {
+        _cameraMode.value = true
+        _info.value = "Camera mode on. I can see your hand; use gestures to command me."
+        log("Camera mode on", "📷")
+    }
+
+    fun stopCameraMode() {
+        _cameraMode.value = false
+        _gesture.value = "NONE"
+    }
+
+    fun onGesture(name: String) {
+        _gesture.value = name
+        when (name) {
+            "OPEN_PALM" -> { stopGeneration(); stopVoice(); _toolOutput.value = "Open palm: paused." }
+            "PINCH" -> {
+                val service = ANAccessibilityService.instance
+                if (service != null) {
+                    val m = context.resources.displayMetrics
+                    service.click(m.widthPixels / 2f, m.heightPixels / 2f)
+                    _toolOutput.value = "Pinch: selected."
+                } else _error.value = "Enable device control to use pinch-to-select."
+            }
+            "THUMBS_UP" -> {
+                if (_pendingAction.value != null) confirmPendingAction()
+                else _toolOutput.value = "Thumbs up: acknowledged."
+            }
+            "FIST" -> stopCameraMode()
+        }
+        log("Gesture: $name", "✋")
+    }
+
+    fun addSlot(slot: ToolSlot) { slots.addSlot(slot); _slotPack.value = slots.pack }
+    fun removeSlot(id: String) { slots.removeSlot(id); _slotPack.value = slots.pack }
+    fun addSkill(skill: SkillSlot) { slots.addSkill(skill); _slotPack.value = slots.pack }
+    fun removeSkill(id: String) { slots.removeSkill(id); _slotPack.value = slots.pack }
+    fun exportSlots(): String = slots.exportJson()
+    fun importSlots(json: String): Boolean {
+        val ok = slots.importJson(json)
+        if (ok) _slotPack.value = slots.pack
+        return ok
+    }
+
+    fun runSlot(slot: ToolSlot) {
+        if (slot.action == "send_message") {
+            _pendingAction.value = PendingAction(slot.id, "Send message with ${slot.app}", slot.params, slot)
+        } else executeSlot(slot)
+    }
+
+    fun confirmPendingAction() {
+        val action = _pendingAction.value ?: return
+        _pendingAction.value = null
+        executeSlot(action.slot)
+    }
+
+    fun cancelPendingAction() { _pendingAction.value = null }
+
+    fun runSkill(skill: SkillSlot) {
+        skill.steps.mapNotNull { slots.pack.slots.firstOrNull { s -> s.id == it && s.enabled } }
+            .forEach { runSlot(it) }
+    }
+
+    private fun executeSlot(slot: ToolSlot) {
+        val service = ANAccessibilityService.instance
+        when (slot.action) {
+            "open_app", "play_song" -> {
+                try {
+                    val intent = context.packageManager.getLaunchIntentForPackage(slot.app)
+                    if (intent != null) {
+                        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        _toolOutput.value = "Opened ${slot.app}"
+                    } else _error.value = "${slot.app} is not installed on this phone."
+                } catch (e: Exception) { _error.value = e.message ?: "Could not open ${slot.app}" }
+            }
+            "type_text" -> {
+                if (service == null) _error.value = "Enable device control first."
+                else _toolOutput.value = if (service.setText(slot.params)) "Typed text" else "No focused text field."
+            }
+            "click" -> {
+                val xy = slot.params.split(",").mapNotNull { it.trim().toFloatOrNull() }
+                if (service == null || xy.size < 2) _error.value = "Need x,y coordinates."
+                else _toolOutput.value = if (service.click(xy[0], xy[1])) "Tapped" else "Tap failed."
+            }
+            "swipe" -> {
+                val xy = slot.params.split(",").mapNotNull { it.trim().toFloatOrNull() }
+                if (service == null || xy.size < 4) _error.value = "Need x1,y1,x2,y2."
+                else _toolOutput.value = if (service.swipe(xy[0], xy[1], xy[2], xy[3])) "Swiped" else "Swipe failed."
+            }
+            "web_answer" -> {
+                try {
+                    val uri = android.net.Uri.parse("https://www.google.com/search?q=" + android.net.Uri.encode(slot.params))
+                    context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    _toolOutput.value = "Opened Google. Use Read screen, then ask A_N to summarise the answer."
+                } catch (e: Exception) { _error.value = e.message ?: "Could not open search." }
+            }
+            "send_message" -> {
+                if (service == null) { _error.value = "Enable device control first."; return }
+                try {
+                    val intent = context.packageManager.getLaunchIntentForPackage(slot.app)
+                    if (intent != null) context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    service.setText(slot.params)
+                    _toolOutput.value = if (service.findText("Send") != null || service.findText("Enter") != null) {
+                        "Message typed and send control located."
+                    } else "Message typed; tap Send to finish."
+                } catch (e: Exception) { _error.value = e.message ?: "Could not send message." }
+            }
+            else -> _error.value = "Unknown slot action: ${slot.action}"
+        }
+        log("Ran slot ${slot.name}", "🧩")
+    }
+
     fun clearError() {
         _error.value = null
     }
@@ -621,5 +795,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         super.onCleared()
         stt.destroy()
         tts.stop()
+        handsFreeVoice.shutdown()
     }
 }
