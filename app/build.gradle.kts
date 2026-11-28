@@ -11,8 +11,8 @@ android {
         applicationId = "ai.antigem.A_N"
         minSdk = 24
         targetSdk = 33
-        versionCode = 2
-        versionName = "1.0.2"
+        versionCode = 3
+        versionName = "1.0.3"
 
         ndk {
             // MediaPipe ships native libraries; keep the APK to the ABIs phones
@@ -31,6 +31,10 @@ android {
     externalNativeBuild {
         cmake {
             path("src/main/cpp/CMakeLists.txt")
+            // libcactus.a is built against the shared libc++ runtime. Without
+            // this AGP packages only libcactus_jni.so, whose libc++_shared.so
+            // dependency is missing at runtime and System.loadLibrary fails.
+            arguments += "-DANDROID_STL=c++_shared"
         }
     }
 

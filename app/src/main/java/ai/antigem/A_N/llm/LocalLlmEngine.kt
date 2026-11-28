@@ -114,20 +114,20 @@ class LocalLlmEngine(
         }
         conversationChars += prompt.length
 
-        val previous = StringBuilder()
+        // MediaPipe returns Qwen2.5's raw byte-level tokens. Repair them and
+        // stream a stable prefix (hold back a few chars so a multi-byte
+        // character split across tokens is never shown half-finished).
+        var emitted = ""
         val lock = Any()
         val listener = ProgressListener<String> { partial, _ ->
             synchronized(lock) {
-                val text = partial ?: ""
-                val delta = if (text.startsWith(previous.toString())) {
-                    text.substring(previous.length)
-                } else {
-                    text
-                }
-                if (delta.isNotEmpty()) {
-                    previous.setLength(0)
-                    previous.append(text)
-                    onDelta(delta)
+                val repaired = QwenText.repair(partial ?: "")
+                if (repaired.length > emitted.length && repaired.startsWith(emitted)) {
+                    val safeEnd = maxOf(emitted.length, repaired.length - 4)
+                    if (safeEnd > emitted.length) {
+                        onDelta(repaired.substring(emitted.length, safeEnd))
+                        emitted = repaired.substring(0, safeEnd)
+                    }
                 }
             }
         }
@@ -135,7 +135,7 @@ class LocalLlmEngine(
         current.addQueryChunk(prompt)
         val future = current.generateResponseAsync(listener)
         try {
-            val answer = future.get(180, TimeUnit.SECONDS)
+            val answer = QwenText.repair(future.get(180, TimeUnit.SECONDS))
             conversationChars += answer.length
             if (answer.isBlank()) "…" else answer
         } catch (e: java.util.concurrent.TimeoutException) {
