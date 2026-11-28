@@ -115,6 +115,9 @@ class MainWindow : JFrame("A_N — Local AI") {
         add(buildCenter(), BorderLayout.CENTER)
         add(buildNav(), BorderLayout.SOUTH)
 
+        // Adaptive display: responsive size, HiDPI, smooth painting, sync to panel.
+        AdaptiveDisplay.apply(this)
+
         appendChat("A_N", "Hi. I'm A_N, running against a local model server on this computer.\n\n" +
             "If this is your first run, open the AI tab and follow the one-time setup.", MUTED)
         showTab("home")

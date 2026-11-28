@@ -478,7 +478,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (_: Exception) {
             }
 
-            _deviceStats.value = DeviceStats(
+            val next = DeviceStats(
                 ramUsedMb = usedMb,
                 ramTotalMb = totalMb,
                 storageUsedGb = totalGb - freeGb,
@@ -487,6 +487,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 charging = charging,
                 modelStorageMb = dependencies.installedBytes() / (1024 * 1024)
             )
+            // Only recompose when something actually changed -> smoother UI.
+            if (next != _deviceStats.value) _deviceStats.value = next
         } catch (_: Exception) {
         }
     }
