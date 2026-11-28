@@ -4,7 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.ViewModelProvider
-import ai.antigem.A_N.ui.screens.HomeScreen
+import ai.antigem.A_N.ui.screens.ANApp
 import ai.antigem.A_N.ui.theme.A_NTheme
 import ai.antigem.A_N.ui.viewmodel.MainViewModel
 
@@ -13,8 +13,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val viewModel = ViewModelProvider(this)[MainViewModel::class.java]
         setContent {
-            A_NTheme {
-                HomeScreen(viewModel = viewModel)
+            A_NTheme(darkTheme = true) {
+                ANApp(viewModel = viewModel)
             }
         }
     }

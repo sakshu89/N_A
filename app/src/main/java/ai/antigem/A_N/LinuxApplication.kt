@@ -1,8 +1,8 @@
 package ai.antigem.A_N
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 import ai.antigem.A_N.model.ModelManager
-import ai.antigem.A_N.brain.Brain
 import ai.antigem.A_N.brain.AccelerationManager
 import ai.antigem.A_N.tool.ToolRegistry
 import ai.antigem.A_N.tool.StandardTools
@@ -14,8 +14,9 @@ import ai.antigem.A_N.skill.SkillManager
 import ai.antigem.A_N.security.SecurityManager
 import ai.antigem.A_N.web.WebDiscoveryEngine
 import ai.antigem.A_N.automation.AutomationEngine
-import ai.antigem.A_N.provider.GenerationOptions
-import ai.antigem.A_N.provider.GenerationResult
+import ai.antigem.A_N.deps.DependencyManager
+import ai.antigem.A_N.llm.LocalLlmEngine
+import ai.antigem.A_N.vision.OcrEngine
 
 /**
  * A_N Application - main application class that initializes all core systems.
@@ -30,7 +31,6 @@ class LinuxApplication : Application() {
 
     private lateinit var modelManager: ModelManager
     private lateinit var toolRegistry: ToolRegistry
-    private lateinit var brain: Brain
     private lateinit var accelerationManager: AccelerationManager
     private lateinit var needle: Needle
     private lateinit var visionManager: VisionManager
@@ -40,6 +40,12 @@ class LinuxApplication : Application() {
     private lateinit var securityManager: SecurityManager
     private lateinit var webDiscovery: WebDiscoveryEngine
     private lateinit var automationEngine: AutomationEngine
+
+    // Lazily created so every screen can rely on them, even if a later
+    // initialization step fails.
+    private val dependencyManager: DependencyManager by lazy { DependencyManager(this) }
+    private val llmEngine: LocalLlmEngine by lazy { LocalLlmEngine(this, dependencyManager) }
+    private val ocrEngine: OcrEngine by lazy { OcrEngine() }
 
     private var isInitialized = false
 
@@ -118,9 +124,9 @@ class LinuxApplication : Application() {
             progressCallback(0.94f, "Initializing voice engine...")
             voiceManager = VoiceManager.getInstance(this)
 
-            // Step 16: Initialize Brain
-            progressCallback(0.96f, "Initializing Main Brain...")
-            brain = Brain.getInstance(modelManager, toolRegistry, brainAIProvider())
+            // Step 16: The chat brain (LocalLlmEngine) is created lazily on
+            // first use so the app starts instantly and does not hold RAM.
+            progressCallback(0.96f, "Preparing local AI engine...")
 
             // Step 17: Benchmark and optimize
             progressCallback(0.98f, "Running benchmarks...")
@@ -136,56 +142,8 @@ class LinuxApplication : Application() {
         }
     }
 
-    private fun brainAIProvider(): ai.antigem.A_N.provider.AIProvider {
-        // Return a local provider - no cloud API required
-        return object : ai.antigem.A_N.provider.AIProvider {
-            override val providerId: String = "local"
-            override val providerName: String = "Local AI Provider"
-            override val isAvailable: Boolean = true
-
-            override fun generateText(prompt: String, options: GenerationOptions): GenerationResult {
-                return GenerationResult(
-                    text = "",
-                    modelId = options.modelId ?: "qwen-2.5-0.5b-instruct",
-                    tokensPerSecond = 0.0,
-                    latencyMs = 0,
-                    finishReason = "stop"
-                )
-            }
-
-            override fun generateTextStream(
-                prompt: String,
-                options: GenerationOptions,
-                onToken: (String) -> Unit
-            ) {
-                // Streaming implementation
-            }
-
-            override fun callTools(
-                tools: List<ai.antigem.A_N.provider.ToolCall>,
-                context: String
-            ): ai.antigem.A_N.provider.ToolResult {
-                return ai.antigem.A_N.provider.ToolResult(
-                    success = true,
-                    result = null,
-                    error = null
-                )
-            }
-
-            override fun embed(text: String): ai.antigem.A_N.provider.EmbeddingResult {
-                return ai.antigem.A_N.provider.EmbeddingResult(
-                    vector = FloatArray(0),
-                    modelId = "all-minilm-l6-v2"
-                )
-            }
-
-            override fun shutdown() {}
-        }
-    }
-
     fun getModelManager(): ModelManager = modelManager
     fun getToolRegistry(): ToolRegistry = toolRegistry
-    fun getBrain(): Brain = brain
     fun getAccelerationManager(): AccelerationManager = accelerationManager
     fun getNeedle(): Needle = needle
     fun getVisionManager(): VisionManager = visionManager
@@ -195,7 +153,21 @@ class LinuxApplication : Application() {
     fun getSecurityManager(): SecurityManager = securityManager
     fun getWebDiscovery(): WebDiscoveryEngine = webDiscovery
     fun getAutomationEngine(): AutomationEngine = automationEngine
+    fun getDependencyManager(): DependencyManager = dependencyManager
+    fun getLlmEngine(): LocalLlmEngine = llmEngine
+    fun getOcrEngine(): OcrEngine = ocrEngine
     fun isInitialized(): Boolean = isInitialized
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            // Release the model instead of being killed by the system.
+            try {
+                llmEngine.unload()
+            } catch (_: Exception) {
+            }
+        }
+    }
 
     companion object {
         @Volatile private var instance: LinuxApplication? = null

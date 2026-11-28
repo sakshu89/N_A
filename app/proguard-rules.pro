@@ -15,3 +15,15 @@
 
 # Keep coroutines
 -keep class kotlinx.coroutines.** { *; }
+# MediaPipe LLM inference (JNI + reflection)
+-keep class com.google.mediapipe.** { *; }
+-dontwarn com.google.mediapipe.**
+
+# Guava (MediaPipe dependency)
+-dontwarn com.google.common.**
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**
+
+# ML Kit text recognition
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**

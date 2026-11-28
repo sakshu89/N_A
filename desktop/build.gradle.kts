@@ -8,6 +8,8 @@ version = "1.0.0"
 
 dependencies {
     implementation(kotlin("stdlib"))
+    // Small, dependency-free JSON parser for talking to the local model server.
+    implementation("org.json:json:20240303")
 }
 
 java {

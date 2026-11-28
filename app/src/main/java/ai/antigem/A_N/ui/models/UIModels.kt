@@ -1,26 +1,20 @@
 package ai.antigem.A_N.ui.models
 
+import ai.antigem.A_N.deps.AiComponent
+import ai.antigem.A_N.deps.InstallState
+
 data class NavItem(
     val icon: String,
     val label: String,
     val route: String
 )
 
-data class SwarmModule(
-    val name: String,
-    val subtitle: String,
-    val hardware: String,
-    val icon: String,
-    val color: String
-)
-
 data class ChatMessage(
     val id: String,
-    val sender: Sender, // "user" or "assistant"
+    val sender: Sender,
     val text: String,
     val timestamp: String,
     val imageUrl: String? = null,
-    val card: CardData? = null,
     val status: MessageStatus = MessageStatus.Done
 )
 
@@ -74,3 +68,21 @@ data class SystemStatus(
     val batteryPercent: Int,
     val batteryTime: String
 )
+
+data class ComponentUi(
+    val component: AiComponent,
+    val state: InstallState
+)
+
+data class DeviceStats(
+    val ramUsedMb: Long = 0L,
+    val ramTotalMb: Long = 0L,
+    val storageUsedGb: Double = 0.0,
+    val storageTotalGb: Double = 0.0,
+    val batteryPercent: Int = -1,
+    val charging: Boolean = false,
+    val modelStorageMb: Long = 0L
+) {
+    val ramPercent: Int
+        get() = if (ramTotalMb <= 0L) 0 else ((ramUsedMb * 100) / ramTotalMb).toInt().coerceIn(0, 100)
+}

@@ -1,314 +1,539 @@
 package ai.antigem.A_N.ui.viewmodel
 
+import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.StatFs
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ai.antigem.A_N.LinuxApplication
-import ai.antigem.A_N.brain.Brain
-import ai.antigem.A_N.brain.AccelerationManager
-import ai.antigem.A_N.model.ModelManager
-import ai.antigem.A_N.model.ModelMetadata
-import ai.antigem.A_N.tool.ToolRegistry
-import ai.antigem.A_N.tool.ToolResult
-import ai.antigem.A_N.memory.MemoryEngine
-import ai.antigem.A_N.skill.SkillManager
-import ai.antigem.A_N.automation.AutomationEngine
-import ai.antigem.A_N.security.SecurityManager
-import ai.antigem.A_N.vision.VisionManager
-import ai.antigem.A_N.voice.VoiceManager
-import ai.antigem.A_N.ui.models.*
+import ai.antigem.A_N.deps.AiComponent
+import ai.antigem.A_N.deps.DependencyManager
+import ai.antigem.A_N.deps.InstallState
+import ai.antigem.A_N.deps.ModelCatalog
+import ai.antigem.A_N.llm.LocalLlmEngine
+import ai.antigem.A_N.service.ANAccessibilityService
+import ai.antigem.A_N.ui.models.ChatMessage
+import ai.antigem.A_N.ui.models.ComponentUi
+import ai.antigem.A_N.ui.models.DeviceStats
+import ai.antigem.A_N.ui.models.MessageStatus
+import ai.antigem.A_N.ui.models.RecentActivity
+import ai.antigem.A_N.ui.models.Sender
+import ai.antigem.A_N.voice.AndroidStt
+import ai.antigem.A_N.voice.AndroidTts
+import ai.antigem.A_N.vision.OcrEngine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
- * Main ViewModel connecting UI to all backend systems.
- * Provides reactive state flows for the UI to observe.
+ * Single source of truth for the UI. Every value here comes from a real system
+ * (the model installer, the on-device engine, Android APIs), never from a
+ * hard-coded demo.
  */
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val app = application as LinuxApplication
     private val context: Context = application.applicationContext
 
-    // Backend systems
-    private val brain: Brain = app.getBrain()
-    private val modelManager: ModelManager = app.getModelManager()
-    private val toolRegistry: ToolRegistry = app.getToolRegistry()
-    private val memoryEngine: MemoryEngine = app.getMemoryEngine()
-    private val skillManager: SkillManager = app.getSkillManager()
-    private val automationEngine: AutomationEngine = app.getAutomationEngine()
-    private val securityManager: SecurityManager = app.getSecurityManager()
-    private val accelerationManager: AccelerationManager = app.getAccelerationManager()
-    private val visionManager: VisionManager = app.getVisionManager()
-    private val voiceManager: VoiceManager = app.getVoiceManager()
+    private val dependencies: DependencyManager = app.getDependencyManager()
+    private val llm: LocalLlmEngine = app.getLlmEngine()
+    private val ocr: OcrEngine = app.getOcrEngine()
+    private val stt = AndroidStt(context)
+    private val tts = AndroidTts(context)
 
-    // UI State
+    private var generationJob: Job? = null
+
+    // ---- Chat ----
     private val _chatMessages = MutableStateFlow<List<ChatMessage>>(emptyList())
     val chatMessages: StateFlow<List<ChatMessage>> = _chatMessages.asStateFlow()
 
     private val _isProcessing = MutableStateFlow(false)
     val isProcessing: StateFlow<Boolean> = _isProcessing.asStateFlow()
 
-    private val _systemStatus = MutableStateFlow(SystemStatus(
-        ramUsed = "0 GB", ramTotal = "0 GB", ramPercent = 0,
-        storageUsed = "0 GB", storageTotal = "0 GB", storagePercent = 0,
-        batteryPercent = 0, batteryTime = "0h"
-    ))
-    val systemStatus: StateFlow<SystemStatus> = _systemStatus.asStateFlow()
+    // ---- Dependencies ----
+    val components: StateFlow<List<ComponentUi>> = dependencies.states
+        .map { states ->
+            ModelCatalog.ALL.map { component ->
+                ComponentUi(
+                    component = component,
+                    state = states[component.id]
+                        ?: if (component.kind == ai.antigem.A_N.deps.ComponentKind.DOWNLOAD) {
+                            InstallState.NotInstalled
+                        } else {
+                            InstallState.Installed
+                        }
+                )
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    private val _swarmModules = MutableStateFlow<List<SwarmModule>>(emptyList())
-    val swarmModules: StateFlow<List<SwarmModule>> = _swarmModules.asStateFlow()
+    private val _deviceStats = MutableStateFlow(DeviceStats())
+    val deviceStats: StateFlow<DeviceStats> = _deviceStats.asStateFlow()
 
-    private val _recentActivity = MutableStateFlow<List<RecentActivity>>(emptyList())
-    val recentActivity: StateFlow<List<RecentActivity>> = _recentActivity.asStateFlow()
+    private val _activity = MutableStateFlow<List<RecentActivity>>(emptyList())
+    val activity: StateFlow<List<RecentActivity>> = _activity.asStateFlow()
 
-    private val _modelInfo = MutableStateFlow<List<ModelInfo>>(emptyList())
-    val modelInfo: StateFlow<List<ModelInfo>> = _modelInfo.asStateFlow()
+    // ---- Voice ----
+    private val _voiceListening = MutableStateFlow(false)
+    val voiceListening: StateFlow<Boolean> = _voiceListening.asStateFlow()
 
-    private val _currentTasks = MutableStateFlow<List<CurrentTask>>(emptyList())
-    val currentTasks: StateFlow<List<CurrentTask>> = _currentTasks.asStateFlow()
+    private val _voicePartial = MutableStateFlow("")
+    val voicePartial: StateFlow<String> = _voicePartial.asStateFlow()
 
-    private val _memoryUsagePercent = MutableStateFlow(0)
-    val memoryUsagePercent: StateFlow<Int> = _memoryUsagePercent.asStateFlow()
+    private val _ttsEnabled = MutableStateFlow(false)
+    val ttsEnabled: StateFlow<Boolean> = _ttsEnabled.asStateFlow()
+
+    // ---- Vision / tools ----
+    private val _screenText = MutableStateFlow<String?>(null)
+    val screenText: StateFlow<String?> = _screenText.asStateFlow()
+
+    private val _visionText = MutableStateFlow<String?>(null)
+    val visionText: StateFlow<String?> = _visionText.asStateFlow()
+
+    private val _toolOutput = MutableStateFlow<String?>(null)
+    val toolOutput: StateFlow<String?> = _toolOutput.asStateFlow()
+
+    private val _deviceControlEnabled = MutableStateFlow(false)
+    val deviceControlEnabled: StateFlow<Boolean> = _deviceControlEnabled.asStateFlow()
+
+    /** Registered tools, shown in the Tools tab. */
+    val tools: List<ai.antigem.A_N.tool.ToolDefinition> = try {
+        app.getToolRegistry().getAllTools()
+    } catch (_: Exception) {
+        emptyList()
+    }
 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    private val _info = MutableStateFlow<String?>(null)
+    val info: StateFlow<String?> = _info.asStateFlow()
+
     init {
-        loadInitialData()
+        val prefs = context.getSharedPreferences("a_n_settings", Context.MODE_PRIVATE)
+        _ttsEnabled.value = prefs.getBoolean("tts_enabled", false)
+        if (_ttsEnabled.value) tts.initialize()
+
+        dependencies.refresh()
+        _chatMessages.value = listOf(
+            ChatMessage(
+                id = "welcome",
+                sender = Sender.Assistant,
+                text = "Hi, I'm A_N.\n\n" +
+                    if (dependencies.isInstalled(ModelCatalog.CHAT_MODEL)) {
+                        "The local model is installed. Ask me anything — everything stays on this phone."
+                    } else {
+                        "Before I can think, I need a language model on this phone. " +
+                            "It is a one-time 520 MB download and then I work offline. " +
+                            "Open the AI tab to install it."
+                    },
+                timestamp = now()
+            )
+        )
+        startStatsLoop()
     }
 
-    private fun loadInitialData() {
-        viewModelScope.launch {
-            try {
-                // Load system status
-                updateSystemStatus()
-                // Load model info
-                updateModelInfo()
-                // Load swarm modules
-                updateSwarmModules()
-            } catch (e: Exception) {
-                _error.value = e.message
-            }
-        }
-    }
+    // ------------------------------------------------------------------
+    // Chat
+    // ------------------------------------------------------------------
 
-    /**
-     * Send a chat message to the Brain and get response.
-     */
-    fun sendMessage(text: String) {
-        if (text.isBlank()) return
+    fun sendMessage(rawText: String) {
+        val text = rawText.trim()
+        if (text.isEmpty() || _isProcessing.value) return
 
-        viewModelScope.launch {
-            _isProcessing.value = true
-
-            // Add user message
-            val userMessage = ChatMessage(
-                id = "user_${System.currentTimeMillis()}",
+        addMessage(
+            ChatMessage(
+                id = "u_${System.currentTimeMillis()}",
                 sender = Sender.User,
                 text = text,
-                timestamp = "Just now"
+                timestamp = now()
             )
-            _chatMessages.value = _chatMessages.value + userMessage
+        )
 
+        if (!dependencies.isInstalled(ModelCatalog.CHAT_MODEL)) {
+            addMessage(
+                ChatMessage(
+                    id = "a_${System.currentTimeMillis()}",
+                    sender = Sender.Assistant,
+                    text = "I can't answer yet because the chat model isn't installed.\n\n" +
+                        "It's a single 520 MB file that runs entirely on this phone. " +
+                        "Tap “Install AI model” below, or open the AI tab.",
+                    timestamp = now()
+                )
+            )
+            return
+        }
+
+        val assistantId = "a_${System.currentTimeMillis()}"
+        addMessage(
+            ChatMessage(
+                id = assistantId,
+                sender = Sender.Assistant,
+                text = "",
+                timestamp = now(),
+                status = MessageStatus.Typing
+            )
+        )
+        _isProcessing.value = true
+
+        generationJob = viewModelScope.launch {
             try {
-                // Process through Brain
-                val response = brain.processRequest(text)
-
-                // Add assistant response
-                val assistantMessage = ChatMessage(
-                    id = "assistant_${System.currentTimeMillis()}",
-                    sender = Sender.Assistant,
-                    text = response,
-                    timestamp = "Just now"
-                )
-                _chatMessages.value = _chatMessages.value + assistantMessage
-
-                // Add to recent activity
-                _recentActivity.value = listOf(
-                    RecentActivity("Just now", "Processed: $text", "💬")
-                ) + _recentActivity.value.take(4)
-
+                val answer = llm.reply(text) { delta ->
+                    appendToMessage(assistantId, delta)
+                }
+                finishMessage(assistantId, answer.ifBlank { "…" }, MessageStatus.Done)
+                log("Answered a question", "💬")
+                if (_ttsEnabled.value) speak(answer)
             } catch (e: Exception) {
-                val errorMessage = ChatMessage(
-                    id = "error_${System.currentTimeMillis()}",
-                    sender = Sender.Assistant,
-                    text = "Error: ${e.message}",
-                    timestamp = "Just now"
+                finishMessage(
+                    assistantId,
+                    e.message ?: "The model stopped unexpectedly.",
+                    MessageStatus.Error
                 )
-                _chatMessages.value = _chatMessages.value + errorMessage
             } finally {
                 _isProcessing.value = false
             }
         }
     }
 
-    /**
-     * Execute a quick control action.
-     */
-    fun executeQuickControl(control: QuickControl) {
-        viewModelScope.launch {
-            try {
-                when (control.label) {
-                    "Screenshot" -> {
-                        val result = toolRegistry.executeTool("take_screenshot", emptyMap())
-                        if (result.success) {
-                            _recentActivity.value = listOf(
-                                RecentActivity("Just now", "Screenshot taken", "📸")
-                            ) + _recentActivity.value.take(4)
-                        }
-                    }
-                    "Record Screen" -> {
-                        _recentActivity.value = listOf(
-                            RecentActivity("Just now", "Screen recording started", "🎥")
-                        ) + _recentActivity.value.take(4)
-                    }
-                    "Voice Mode" -> {
-                        // Toggle voice listening
-                        val isListening = voiceManager.isListening()
-                        if (!isListening) {
-                            voiceManager.startListening { result ->
-                                sendMessage(result.text)
-                            }
-                        } else {
-                            voiceManager.stopListening()
-                        }
-                    }
-                    "Dark Mode" -> {
-                        // Toggle theme
-                        _recentActivity.value = listOf(
-                            RecentActivity("Just now", "Toggled dark mode", "🌙")
-                        ) + _recentActivity.value.take(4)
-                    }
-                    "Do Not Disturb" -> {
-                        _recentActivity.value = listOf(
-                            RecentActivity("Just now", "Toggled DND", "🔔")
-                        ) + _recentActivity.value.take(4)
-                    }
-                    "Power Saver" -> {
-                        _recentActivity.value = listOf(
-                            RecentActivity("Just now", "Toggled power saver", "🔋")
-                        ) + _recentActivity.value.take(4)
-                    }
-                }
-            } catch (e: Exception) {
-                _error.value = e.message
-            }
-        }
-    }
-
-    /**
-     * Execute a chat action button.
-     */
-    fun executeChatAction(action: String) {
-        viewModelScope.launch {
-            try {
-                when (action) {
-                    "Search Web" -> {
-                        sendMessage("Search the web for: ")
-                    }
-                    "Take Screenshot" -> {
-                        val result = toolRegistry.executeTool("take_screenshot", emptyMap())
-                        if (result.success) {
-                            _chatMessages.value = _chatMessages.value + ChatMessage(
-                                id = "screenshot_${System.currentTimeMillis()}",
-                                sender = Sender.Assistant,
-                                text = "Screenshot taken and saved.",
-                                timestamp = "Just now"
-                            )
-                        }
-                    }
-                    "Open App" -> {
-                        sendMessage("Open app: ")
-                    }
-                    "Settings" -> {
-                        // Navigate to settings (would be handled by nav controller)
-                    }
-                }
-            } catch (e: Exception) {
-                _error.value = e.message
-            }
-        }
-    }
-
-    /**
-     * Cancel current processing.
-     */
-    fun cancelProcessing() {
-        brain.cancelCurrentTask()
+    fun stopGeneration() {
+        llm.stop()
         _isProcessing.value = false
     }
 
-    private fun updateSystemStatus() {
-        val hwProfile = accelerationManager.getHardwareProfile()
-        val runtime = Runtime.getRuntime()
-        val usedRamMB = (runtime.totalMemory() - runtime.freeMemory()) / 1024 / 1024
-        val totalRamMB = hwProfile.totalRamMB
-        val ramPercent = ((usedRamMB * 100) / totalRamMB).toInt().coerceIn(0, 100)
-
-        val storageTotal = 256L // GB - would query actual
-        val storageUsed = 78L // GB - would query actual
-        val storagePercent = ((storageUsed * 100) / storageTotal).toInt()
-
-        _systemStatus.value = SystemStatus(
-            ramUsed = "%.1f GB".format(usedRamMB / 1024.0),
-            ramTotal = "%.1f GB".format(totalRamMB / 1024.0),
-            ramPercent = ramPercent,
-            storageUsed = "$storageUsed GB",
-            storageTotal = "$storageTotal GB",
-            storagePercent = storagePercent,
-            batteryPercent = 98,
-            batteryTime = "7h 45m"
-        )
-
-        _memoryUsagePercent.value = ramPercent
-    }
-
-    private fun updateModelInfo() {
-        val models = listOf(
-            ModelInfo(
-                label = "Main Brain",
-                value = "Bonsai 1.7B",
-                detail = accelerationManager.getSelectedBackend().name,
-                icon = "🧠"
-            ),
-            ModelInfo(
-                label = "Vision",
-                value = "SmolVLM2-500M",
-                detail = null,
-                icon = "👁️"
-            ),
-            ModelInfo(
-                label = "Speech",
-                value = "Whistle + Kokoro",
-                detail = null,
-                icon = "🔊"
-            ),
-            ModelInfo(
-                label = "Tools",
-                value = "Needle 3",
-                detail = null,
-                icon = "🔧"
+    fun newChat() {
+        llm.newConversation()
+        _chatMessages.value = listOf(
+            ChatMessage(
+                id = "welcome_${System.currentTimeMillis()}",
+                sender = Sender.Assistant,
+                text = "New conversation. What should we work on?",
+                timestamp = now()
             )
         )
-        _modelInfo.value = models
     }
 
-    private fun updateSwarmModules() {
-        val modules = listOf(
-            SwarmModule("Bonsai", "1.7B Main Brain", "CPU + GPU", "🧠", "#6C5ECF"),
-            SwarmModule("Needle", "Actions", "CPU", "🔧", "#00D4FF"),
-            SwarmModule("Mirage", "Vision", "CPU", "👁️", "#00FF88"),
-            SwarmModule("SmolVLM2", "Deep Vision", "CPU", "🔬", "#00FF88"),
-            SwarmModule("Whistle", "STT", "CPU", "🎤", "#FFD700"),
-            SwarmModule("Kokoro", "TTS", "CPU", "🔊", "#FF4444")
+    fun clearChat() = newChat()
+
+    private fun addMessage(message: ChatMessage) {
+        _chatMessages.update { it + message }
+    }
+
+    private fun appendToMessage(id: String, delta: String) {
+        _chatMessages.update { messages ->
+            messages.map { message ->
+                if (message.id == id) message.copy(text = message.text + delta) else message
+            }
+        }
+    }
+
+    private fun finishMessage(id: String, text: String, status: MessageStatus) {
+        _chatMessages.update { messages ->
+            messages.map { message ->
+                if (message.id == id) message.copy(text = text, status = status) else message
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Model installation
+    // ------------------------------------------------------------------
+
+    fun install(component: AiComponent) {
+        if (component.kind != ai.antigem.A_N.deps.ComponentKind.DOWNLOAD) {
+            _info.value = "${component.name} is already available on this device."
+            return
+        }
+        dependencies.install(component)
+        log("Started downloading ${component.name}", "⬇️")
+    }
+
+    fun installAll() {
+        ModelCatalog.ALL
+            .filter { it.kind == ai.antigem.A_N.deps.ComponentKind.DOWNLOAD }
+            .filterNot { dependencies.isInstalled(it) }
+            .forEach { dependencies.install(it) }
+    }
+
+    fun cancelInstall(component: AiComponent) = dependencies.cancel(component)
+
+    fun deleteModel(component: AiComponent) {
+        if (component.id == ModelCatalog.CHAT_MODEL.id) llm.unload()
+        dependencies.delete(component)
+        log("Deleted ${component.name}", "🗑️")
+    }
+
+    fun unloadModel() {
+        llm.unload()
+        _info.value = "The model was released from memory. It will load again on the next question."
+    }
+
+    // ------------------------------------------------------------------
+    // Voice
+    // ------------------------------------------------------------------
+
+    fun startVoice() {
+        if (_voiceListening.value) {
+            stopVoice()
+            return
+        }
+        _voicePartial.value = ""
+        val started = stt.start(
+            onPartial = { _voicePartial.value = it },
+            onFinal = { text ->
+                _voicePartial.value = ""
+                _voiceListening.value = false
+                sendMessage(text)
+            },
+            onError = { message ->
+                _voicePartial.value = ""
+                _voiceListening.value = false
+                _error.value = message
+            }
         )
-        _swarmModules.value = modules
+        _voiceListening.value = started
+    }
+
+    fun stopVoice() {
+        stt.stop()
+        _voiceListening.value = false
+    }
+
+    fun setTtsEnabled(enabled: Boolean) {
+        _ttsEnabled.value = enabled
+        context.getSharedPreferences("a_n_settings", Context.MODE_PRIVATE)
+            .edit().putBoolean("tts_enabled", enabled).apply()
+        if (enabled) {
+            tts.initialize { ready ->
+                if (!ready) _error.value = "Text to speech is not available. Install a voice in Android settings."
+            }
+        } else {
+            tts.stop()
+        }
+    }
+
+    private fun speak(text: String) {
+        val clean = text
+            .replace(Regex("```[\\s\\S]*?```"), " code block ")
+            .replace(Regex("[*_#`>]"), "")
+            .trim()
+        if (clean.isNotEmpty()) tts.speak(clean.take(1200))
+    }
+
+    // ------------------------------------------------------------------
+    // Vision & device tools
+    // ------------------------------------------------------------------
+
+    fun refreshDeviceControl() {
+        _deviceControlEnabled.value = ANAccessibilityService.isEnabled(context)
+    }
+
+    fun readScreen() {
+        val service = ANAccessibilityService.instance
+        if (service == null) {
+            _error.value = "Device control is off. Enable A_N in Settings → Accessibility, " +
+                "then come back. This is what lets me read the screen and tap for you."
+            _deviceControlEnabled.value = false
+            return
+        }
+        val text = service.readScreenText()
+        _screenText.value = if (text.isBlank()) {
+            "The current screen has no readable text."
+        } else {
+            text
+        }
+        log("Read the screen", "👁️")
+    }
+
+    fun takeScreenshot() {
+        viewModelScope.launch {
+            val service = ANAccessibilityService.instance
+            if (service == null) {
+                _error.value = "Device control is off. Enable A_N in Settings → Accessibility first."
+                return@launch
+            }
+            val bitmap = withContext(Dispatchers.IO) { service.captureScreenshot() }
+            if (bitmap == null) {
+                _error.value = "The screenshot could not be captured. Make sure device control is enabled and try again."
+                return@launch
+            }
+            val path = withContext(Dispatchers.IO) { saveBitmap(bitmap) }
+            _toolOutput.value = "Screenshot saved to:\n$path"
+            log("Took a screenshot", "📸")
+        }
+    }
+
+    fun recognizeImage(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                _visionText.value = "Reading the image…"
+                val bitmap = withContext(Dispatchers.IO) { loadBitmap(uri) }
+                if (bitmap == null) {
+                    _visionText.value = "That image could not be opened."
+                    return@launch
+                }
+                val text = ocr.recognize(bitmap)
+                _visionText.value = text
+                log("Read text from an image", "👁️")
+            } catch (e: Exception) {
+                _visionText.value = null
+                _error.value = e.message ?: "Text recognition failed."
+            }
+        }
+    }
+
+    fun explainScreenText() {
+        val text = _screenText.value ?: _visionText.value
+        if (text.isNullOrBlank()) {
+            _error.value = "Read the screen or pick an image first."
+            return
+        }
+        sendMessage("Here is text from my screen. Explain it briefly and tell me what matters:\n\n$text")
+    }
+
+    fun runTool(name: String) {
+        when (name) {
+            "read_screen" -> readScreen()
+            "take_screenshot" -> takeScreenshot()
+            else -> {
+                val result = app.getToolRegistry().executeTool(name, emptyMap())
+                _toolOutput.value = if (result.success) {
+                    result.data?.toString() ?: "Done."
+                } else {
+                    "This tool needs more input or a permission: ${result.error}"
+                }
+            }
+        }
+    }
+
+    fun clearToolOutput() {
+        _toolOutput.value = null
+        _screenText.value = null
+        _visionText.value = null
+    }
+
+    // ------------------------------------------------------------------
+    // System status
+    // ------------------------------------------------------------------
+
+    private fun startStatsLoop() {
+        viewModelScope.launch {
+            while (isActive) {
+                refreshDeviceControl()
+                updateStats()
+                delay(3000)
+            }
+        }
+    }
+
+    private fun updateStats() {
+        try {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val memory = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(memory)
+            val totalMb = memory.totalMem / (1024 * 1024)
+            val usedMb = (memory.totalMem - memory.availMem) / (1024 * 1024)
+
+            val stat = StatFs(context.filesDir.absolutePath)
+            val totalGb = stat.totalBytes / 1_000_000_000.0
+            val freeGb = stat.availableBytes / 1_000_000_000.0
+
+            var battery = -1
+            var charging = false
+            try {
+                val intent: Intent? = context.registerReceiver(
+                    null,
+                    IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+                )
+                if (intent != null) {
+                    val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                    val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+                    if (level >= 0 && scale > 0) battery = (level * 100) / scale
+                    val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+                    charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                        status == BatteryManager.BATTERY_STATUS_FULL
+                }
+            } catch (_: Exception) {
+            }
+
+            _deviceStats.value = DeviceStats(
+                ramUsedMb = usedMb,
+                ramTotalMb = totalMb,
+                storageUsedGb = totalGb - freeGb,
+                storageTotalGb = totalGb,
+                batteryPercent = battery,
+                charging = charging,
+                modelStorageMb = dependencies.installedBytes() / (1024 * 1024)
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Helpers
+    // ------------------------------------------------------------------
+
+    private fun log(action: String, icon: String) {
+        _activity.value = (listOf(RecentActivity(now(), action, icon)) + _activity.value).take(8)
+    }
+
+    private fun now(): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+
+    private fun loadBitmap(uri: Uri): Bitmap? {
+        val input = context.contentResolver.openInputStream(uri) ?: return null
+        return input.use { BitmapFactory.decodeStream(it) }
+    }
+
+    private fun saveBitmap(bitmap: Bitmap): String {
+        val dir = File(context.getExternalFilesDir(null), "screenshots").apply { mkdirs() }
+        val file = File(dir, "screen_${System.currentTimeMillis()}.png")
+        FileOutputStream(file).use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        return file.absolutePath
     }
 
     fun clearError() {
         _error.value = null
+    }
+
+    fun clearInfo() {
+        _info.value = null
+    }
+
+    fun showError(message: String) {
+        _error.value = message
+    }
+
+    fun dismissToolOutput() {
+        _toolOutput.value = null
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        stt.destroy()
+        tts.stop()
     }
 }

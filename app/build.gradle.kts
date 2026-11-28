@@ -13,6 +13,12 @@ android {
         targetSdk = 33
         versionCode = 1
         versionName = "1.0.0"
+
+        ndk {
+            // MediaPipe ships native libraries; keep the APK to the ABIs phones
+            // and emulators actually use.
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
     }
 
     buildFeatures {
@@ -45,6 +51,9 @@ android {
     packagingOptions {
         resources {
             excludes += "META-INF/{AL2.0,LGPL2.1}"
+            excludes += "META-INF/DEPENDENCIES"
+            excludes += "META-INF/LICENSE*"
+            excludes += "META-INF/NOTICE*"
         }
     }
 }
@@ -60,6 +69,12 @@ dependencies {
     implementation("androidx.compose.foundation:foundation:1.4.0")
     implementation("androidx.compose.material:material:1.4.0")
     implementation("androidx.compose.material3:material3:1.1.0")
+
+    // On-device LLM inference (LiteRT / MediaPipe). Real model execution.
+    implementation("com.google.mediapipe:tasks-genai:0.10.24")
+
+    // Offline text recognition (OCR) for the Vision tab.
+    implementation("com.google.mlkit:text-recognition:16.0.0")
 
     testImplementation("junit:junit:4.13.2")
 }

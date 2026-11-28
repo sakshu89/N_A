@@ -1,6 +1,9 @@
-# A_N — Local AI Engine
+# A_N — Private Local AI Assistant
 
-A_N is a local-first AI engine with three build targets:
+A_N is a **local-first** AI assistant. Nothing you type is sent to a cloud
+service: chat, screen reading, OCR and voice run on your own device.
+
+Three build targets, exactly three artifacts:
 
 | Platform | Artifact | Runtime |
 |----------|----------|---------|
@@ -8,123 +11,152 @@ A_N is a local-first AI engine with three build targets:
 | Windows  | `.exe`   | Windows 10/11 (bundled JRE 17) |
 | Linux    | `.deb`   | Debian/Ubuntu x86_64 (bundled JRE 17) |
 
-The Android app contains the full engine architecture (Brain, model manager,
-tools, memory, skills, security, automation, vision, voice, Compose UI).
-The Windows and Linux builds are native desktop shells packaged with
-`jpackage`; they provide the desktop UI and local command engine. Android-only
-capabilities (screen control, app automation, accessibility, MediaProjection)
-run only in the APK.
+No macOS build. No paid APIs. No accounts. No hard-coded single "demo" model.
 
-## Download
+---
 
-Builds are produced automatically by GitHub Actions:
+## Android app
 
-- **Releases:** https://github.com/sakshu89/N_A/releases
-- **Actions artifacts:** https://github.com/sakshu89/N_A/actions
+The app name is **Linux Assistant**; the internal identifier is `A_N`.
 
-Install:
+### What works out of the box
+
+| Capability | How it really works | Needs |
+|---|---|---|
+| **Chat** | On-device LLM through **MediaPipe LLM Inference** (`com.google.mediapipe:tasks-genai:0.10.24`), streaming token by token, multi-turn, on CPU. UI never blocks; **Stop** cancels generation; the model is unloaded under memory pressure. | One-time model download |
+| **Vision / OCR** | **ML Kit text recognition** (`com.google.mlkit:text-recognition:16.0.0`), fully offline; pick any image from your phone. | Nothing (bundled) |
+| **Read screen** | A real `AccessibilityService` reads the text of the current window. | Enable device control once |
+| **Screenshot** | `AccessibilityService.takeScreenshot` (Android 11+); saved as a PNG; graceful message when unsupported. | Enable device control once |
+| **Tap / swipe / type** | Real gesture dispatch (`dispatchGesture`, `ACTION_SET_TEXT`) through the accessibility service. | Enable device control once |
+| **Voice in** | Android system `SpeechRecognizer`; partial results; honest errors. | `RECORD_AUDIO` + a voice input service |
+| **Voice out** | Android `TextToSpeech`; toggle in **More**; Markdown stripped before speaking. | A system TTS voice |
+
+Nothing is simulated: if a component is missing or a permission is off, the app
+says exactly what is missing instead of pretending to succeed.
+
+### The chat model
+
+A single model is downloaded once into app-private storage and then everything
+is offline:
+
+- **Qwen2.5 0.5B Instruct**, int8, LiteRT/MediaPipe `.task` format
+- **546,660,344 bytes** (~520 MB), **Apache-2.0**
+- Source: `https://huggingface.co/litert-community/Qwen2.5-0.5B-Instruct`
+- No login or token required
+
+**Install it from inside the app**: Home → *Set up the AI model*, or the **AI**
+tab. The installer shows real progress, speed, **cancel**, **resume** (HTTP
+Range), verifies the size, stores it under
+`files/models/qwen2.5-0.5b-instruct-q8.task`, and can **delete** it to reclaim
+space. About **900 MB free RAM** is required to load it. Wi-Fi is recommended;
+a dropped connection resumes where it stopped.
+
+### The other components (and what to install)
+
+See the **AI** tab in the app; it always shows live state, not a guess:
+
+| Component | Kind | Action needed |
+|---|---|---|
+| Qwen2.5 0.5B chat model | download | Tap **Install** (~520 MB) |
+| Text recognition (OCR) | bundled | nothing |
+| Speech input | system | grant microphone; install an offline language pack in Android settings |
+| Speech output | system | install a voice in Android *Text-to-speech* settings |
+
+### Device control
+
+Android only allows screen reading and taps in other apps through an
+accessibility service. **Tools → Enable device control** opens Android's
+accessibility settings; enable **A_N device control**. Nothing happens in other
+apps until you ask A_N to act. You can turn it off at any time.
+
+### Mobile UI
+
+Bottom navigation: **Home · Chat · AI · Tools · More**, plus a **Vision**
+screen. On wide windows a side rail replaces the bottom bar. Nothing is a
+squeezed desktop layout. Real system data is shown (memory, storage, battery,
+model storage); no fake metrics. No chain-of-thought is exposed.
+
+### Privacy
+
+No analytics, no accounts, no API keys, no cloud inference. The only network use
+is the one-time model download and any *web search* tool you explicitly invoke.
+
+---
+
+## Desktop (Windows `.exe`, Linux `.deb`)
+
+Same mobile-style single-column UI (Home / Chat / AI / More) as Android, built
+with Kotlin + Swing + `jpackage`.
+
+Desktop has no bundled LLM runtime. Instead it detects a **local model server on
+127.0.0.1**:
+
+1. **Ollama** on `127.0.0.1:11434`, or
+2. **LM Studio** (or any OpenAI-compatible server) on `127.0.0.1:1234`
+
+One-time setup (nothing is uploaded anywhere):
 
 ```bash
-# Android
-adb install A_N-android.apk
-
-# Linux (Debian/Ubuntu)
-sudo dpkg -i A_N-linux-1.0.0.deb
-
-# Windows
-# Run A_N-1.0.0.exe and follow the installer
+# Ollama (https://ollama.com/download), then:
+ollama pull qwen2.5:0.5b     # or any model you prefer
+ollama serve                 # usually starts automatically
 ```
 
-## Repository layout
+then tap **Recheck** in the **AI** tab. Streaming chat, stop, and conversation
+history work against the local server. If no server answers, the app says so and
+shows the one-line install command instead of inventing an answer.
+
+**Android-only** capabilities (accessibility, screen control, app automation,
+OCR of your screen, voice) are **not** present on desktop and are never faked.
+
+---
+
+## Building
+
+Requires **JDK 17**, **Android SDK 33** (for the APK), Git. The Gradle wrapper
+(Gradle 7.6.3) is included. Kotlin 1.8.22, AGP 7.4.2, Compose 1.4.0 +
+Compose compiler 1.4.8, Material3 1.1.0.
+
+```bash
+# Android APK (single Ubuntu job in CI to save time)
+./gradlew :app:assembleDebug
+
+# Desktop (.deb on Linux, .exe on Windows)
+./gradlew :desktop:packageDeb        # Linux
+.\gradlew.bat :desktop:packageExe    # Windows
+
+# Desktop run for development
+./gradlew :desktop:run
+```
+
+GitHub Actions (`.github/workflows/build.yml`) builds the Android APK **once on
+Ubuntu**, the Linux `.deb`, and the Windows `.exe`, and publishes a `v1.0.0`
+release with `A_N-android.apk`, `A_N-linux.deb`, `A_N-windows.exe`.
+
+### Repository layout
 
 ```
 A_N/
 ├── app/                  Android application (Kotlin + Jetpack Compose)
-├── desktop/              Desktop application (Kotlin + Swing, JVM 17)
-├── .github/workflows/    CI that builds .apk, .deb and .exe
+│   └── src/main/java/ai/antigem/A_N/
+│       ├── deps/         ModelCatalog + DependencyManager (real installer)
+│       ├── llm/          LocalLlmEngine (MediaPipe on-device LLM)
+│       ├── vision/       OcrEngine (ML Kit offline OCR)
+│       ├── voice/        AndroidVoice (system STT + TTS)
+│       ├── service/      ANAccessibilityService (device control)
+│       ├── tool/         Tool registry + standard tools
+│       ├── ui/screens/   ANApp + Home/Chat/Models/Tools/Vision/Settings
+│       └── ui/viewmodel/ MainViewModel
+├── desktop/              Desktop app (Kotlin + Swing, JVM 17)
+├── .github/workflows/    CI producing .apk, .deb, .exe
 ├── build.gradle.kts
 ├── settings.gradle.kts
 └── gradlew / gradlew.bat
 ```
 
-## Requirements
-
-- **JDK 17** (CI uses Temurin 17)
-- **Android SDK** 33 (for the APK)
-- **Gradle Wrapper** included (Gradle 7.6.3, no separate install)
-- **Kotlin** 1.8.22
-- **Android Gradle Plugin** 7.4.2
-
-Linux packaging also needs `fakeroot`; Windows packaging needs the WiX Toolset
-(both are installed automatically in CI).
-
-## Build
-
-### Android APK
+## Verify
 
 ```bash
-./gradlew :app:assembleDebug
-# Output: app/build/outputs/apk/debug/app-debug.apk
+adb install -r A_N-android.apk
+# open the app -> AI tab -> Install AI model -> ask a question
 ```
-
-### Linux .deb
-
-```bash
-./gradlew :desktop:jar
-mkdir -p dist
-jpackage --type deb --name a-n --app-version 1.0.0 \
-  --vendor "A_N" --description "A_N Local AI Engine" \
-  --input desktop/build/libs --main-jar desktop.jar \
-  --main-class ai.antigem.an.desktop.MainKt \
-  --dest dist --linux-shortcut
-```
-
-### Windows .exe
-
-```bat
-gradlew.bat :desktop:jar
-jpackage --type exe --name A_N --app-version 1.0.0 ^
-  --vendor "A_N" --description "A_N Local AI Engine" ^
-  --input desktop\build\libs --main-jar desktop.jar ^
-  --main-class ai.antigem.an.desktop.MainKt ^
-  --dest dist --win-shortcut --win-menu
-```
-
-## Android engine architecture
-
-```
-A_N
-├── Main Brain (reasoning, planning, routing)
-├── Model Manager (hardware detection, registry, loading)
-├── Tool Registry (dynamic tool discovery and execution)
-├── Needle (action/tool specialist)
-├── Vision/OCR Engine (screen understanding)
-├── Voice Engine (STT/TTS interfaces)
-├── Memory Engine (short/working/long-term/episodic/skill)
-├── Skill Engine (discovery, checksums, sandbox testing)
-├── Web Research Engine (skill/model/tool discovery)
-├── Automation Engine (retry, rollback, emergency stop)
-├── Security/Permission Broker (checksums, permissions, audit)
-├── Acceleration Manager (CPU/GPU/NPU detection)
-├── Provider Abstraction (local + optional cloud)
-└── UI (Jetpack Compose, AMOLED theme)
-```
-
-## Desktop shell
-
-The desktop module is intentionally small and dependency-free:
-
-- Dark AMOLED-style Swing UI
-- Local command engine: `help`, `system`, `models`, `tools`, `version`, `echo`
-- Real runtime details (OS, architecture, cores, memory)
-- No cloud calls and no bundled model files
-
-Free-form inference needs a model runtime that is not bundled in this desktop
-build; the shell reports that honestly instead of pretending to run a model.
-
-## Notes
-
-- Core Android functionality works without paid APIs.
-- No API keys are hard-coded.
-- Low-memory protection is implemented in the Android UI layer.
-- The Android UI follows the supplied AMOLED/neon reference design.

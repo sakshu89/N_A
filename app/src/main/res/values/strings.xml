@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Linux Assistant</string>
+    <string name="accessibility_label">A_N device control</string>
+    <string name="accessibility_description">Lets A_N read the text on your screen, take screenshots, and tap or type in other apps when you ask it to. A_N only acts when you trigger a tool.</string>
 </resources>

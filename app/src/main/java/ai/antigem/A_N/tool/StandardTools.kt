@@ -8,9 +8,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
-import android.provider.MediaStore
-import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
+import ai.antigem.A_N.service.ANAccessibilityService
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -235,10 +233,26 @@ class StandardTools(
     }
 
     private fun takeScreenshot(): ToolResult {
+        val service = ANAccessibilityService.instance
+            ?: return ToolResult(
+                false, null,
+                "Device control is off. Enable A_N in Android Settings > Accessibility, then retry.",
+                0
+            )
+        val bitmap = service.captureScreenshot()
+            ?: return ToolResult(
+                false, null,
+                "Screenshot failed. Device control must be enabled (Android 11 or newer).",
+                0
+            )
         return try {
             val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-            val file = File(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "screenshot_$timestamp.png")
-            // In a real implementation, use MediaProjection API
+            val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "screenshots")
+                .apply { mkdirs() }
+            val file = File(dir, "screenshot_$timestamp.png")
+            java.io.FileOutputStream(file).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
             ToolResult(true, file.absolutePath, null, 0)
         } catch (e: Exception) {
             ToolResult(false, null, e.message, 0)
@@ -246,41 +260,59 @@ class StandardTools(
     }
 
     private fun readScreen(): ToolResult {
-        // Would use AccessibilityService to read screen content
-        return ToolResult(true, "Screen content placeholder", null, 0)
+        val service = ANAccessibilityService.instance
+            ?: return ToolResult(
+                false, null,
+                "Device control is off. Enable A_N in Android Settings > Accessibility, then retry.",
+                0
+            )
+        val text = service.readScreenText()
+        return if (text.isBlank()) {
+            ToolResult(false, null, "The current screen has no readable text.", 0)
+        } else {
+            ToolResult(true, text, null, 0)
+        }
     }
 
     private fun typeText(text: String): ToolResult {
-        return try {
-            // Would use AccessibilityService or InputMethodManager
+        val service = ANAccessibilityService.instance
+            ?: return ToolResult(false, null, "Device control is off. Enable it in Accessibility settings.", 0)
+        return if (service.setText(text)) {
             ToolResult(true, true, null, 0)
-        } catch (e: Exception) {
-            ToolResult(false, null, e.message, 0)
+        } else {
+            ToolResult(false, null, "No text field is focused on the screen.", 0)
         }
     }
 
     private fun click(x: Double, y: Double): ToolResult {
-        return try {
-            // Would use AccessibilityService to perform click
+        val service = ANAccessibilityService.instance
+            ?: return ToolResult(false, null, "Device control is off. Enable it in Accessibility settings.", 0)
+        return if (service.click(x.toFloat(), y.toFloat())) {
             ToolResult(true, true, null, 0)
-        } catch (e: Exception) {
-            ToolResult(false, null, e.message, 0)
+        } else {
+            ToolResult(false, null, "The tap could not be dispatched.", 0)
         }
     }
 
     private fun swipe(x1: Double, y1: Double, x2: Double, y2: Double): ToolResult {
-        return try {
+        val service = ANAccessibilityService.instance
+            ?: return ToolResult(false, null, "Device control is off. Enable it in Accessibility settings.", 0)
+        return if (service.swipe(x1.toFloat(), y1.toFloat(), x2.toFloat(), y2.toFloat())) {
             ToolResult(true, true, null, 0)
-        } catch (e: Exception) {
-            ToolResult(false, null, e.message, 0)
+        } else {
+            ToolResult(false, null, "The swipe could not be dispatched.", 0)
         }
     }
 
     private fun scroll(direction: String): ToolResult {
-        return try {
-            ToolResult(true, true, null, 0)
-        } catch (e: Exception) {
-            ToolResult(false, null, e.message, 0)
+        val metrics = context.resources.displayMetrics
+        val cx = metrics.widthPixels / 2f
+        val upper = metrics.heightPixels * 0.35f
+        val lower = metrics.heightPixels * 0.75f
+        return when (direction.lowercase()) {
+            "down" -> swipe(cx.toDouble(), lower.toDouble(), cx.toDouble(), upper.toDouble())
+            "up" -> swipe(cx.toDouble(), upper.toDouble(), cx.toDouble(), lower.toDouble())
+            else -> ToolResult(false, null, "Use up or down for scrolling.", 0)
         }
     }
 
@@ -342,10 +374,13 @@ class StandardTools(
     }
 
     private fun findText(text: String): ToolResult {
-        return try {
-            ToolResult(true, "Found: $text at coordinates", null, 0)
-        } catch (e: Exception) {
-            ToolResult(false, null, e.message, 0)
+        val service = ANAccessibilityService.instance
+            ?: return ToolResult(false, null, "Device control is off. Enable it in Accessibility settings.", 0)
+        val found = service.findText(text)
+        return if (found != null) {
+            ToolResult(true, found, null, 0)
+        } else {
+            ToolResult(false, null, "\"$text\" is not visible on the screen.", 0)
         }
     }
 }
