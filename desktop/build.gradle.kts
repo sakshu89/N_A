@@ -15,10 +15,6 @@ java {
     targetCompatibility = JavaVersion.VERSION_17
 }
 
-kotlinOptions {
-    jvmTarget = "17"
-}
-
 application {
     mainClass.set("ai.antigem.an.desktop.MainKt")
 }
