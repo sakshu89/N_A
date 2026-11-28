@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.LinuxAssistant" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">#6C5ECF</item>
-        <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="colorSecondary">#03DAC6</item>
-        <item name="colorOnSecondary">#000000</item>
-        <item name="android:statusBarColor">#6C5ECF</item>
-    </style>
+    <color name="colorPrimary">#6C5ECF</color>
+    <color name="colorOnPrimary">#FFFFFF</color>
+    <color name="colorSecondary">#03DAC6</color>
+    <color name="colorOnSecondary">#000000</color>
+    <color name="statusBarColor">#6C5ECF</color>
+    <color name="background">#000000</color>
+    <color name="surface">#121212</color>
+    <color name="onSurface">#FFFFFF</color>
+</resources>

@@ -6,5 +6,13 @@ pluginManagement {
     }
 }
 
-rootProject.name = "linux-assistant"
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "A_N"
 include(":app")
