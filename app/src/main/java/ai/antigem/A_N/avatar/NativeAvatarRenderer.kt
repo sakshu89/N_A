@@ -154,7 +154,11 @@ class NativeAvatarRenderer : android.opengl.GLSurfaceView.Renderer {
         )
         faces.forEach { f ->
             val start = verts.size / 3
-            for (k in 2 until f.size step 3) {
+            // Each face is: normal (3 floats) + 4 corners (3 floats each) = 15.
+            // Iterating to f.size would read a 5th corner at index 15 and crash
+            // the GL thread as soon as the avatar surface is created.
+            for (corner in 0 until 4) {
+                val k = 2 + corner * 3
                 pushVertex(cx + f[k] * sx, cy + f[k + 1] * sy, cz + f[k + 2] * sz, f[0], f[1], f[2])
             }
             indices.add(start.toShort()); indices.add((start + 1).toShort()); indices.add((start + 2).toShort())
