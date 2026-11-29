@@ -12,8 +12,8 @@ android {
         applicationId = "ai.antigem.A_N"
         minSdk = 24
         targetSdk = 33
-        versionCode = 3
-        versionName = "1.0.3"
+        versionCode = 4
+        versionName = "1.0.4"
 
         ndk {
             // MediaPipe ships native libraries; keep the APK to the ABIs phones
