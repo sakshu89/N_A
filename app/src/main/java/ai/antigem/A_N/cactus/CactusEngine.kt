@@ -2,11 +2,15 @@ package ai.antigem.A_N.cactus
 
 import ai.antigem.A_N.deps.DependencyManager
 import ai.antigem.A_N.deps.ModelCatalog
+import ai.antigem.A_N.tool.ToolDefinition
 import android.graphics.Bitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Cactus engine wrapper. Needle 3 and Mirage are loaded once into the shared
@@ -18,14 +22,17 @@ object CactusEngine {
     private var ready = false
     @Volatile
     private var lastError: String = ""
+    @Volatile
+    private var activeToolsJson: String = "[]"
 
     fun isReady(): Boolean = ready
 
     fun lastError(): String = lastError.ifBlank { "unknown native error" }
 
-    fun load(dependencies: DependencyManager, toolsJson: String = "{}") {
+    fun load(dependencies: DependencyManager, toolsJson: String = "[]") {
         if (ready) return
         DependencyManagerHolder.instance = dependencies
+        activeToolsJson = toolsJson
         lastError = ""
         try {
             val loaded = mutableListOf<String>()
@@ -47,10 +54,10 @@ object CactusEngine {
                 ready = false
                 return
             }
-            val init = CactusNative.initNative(
-                "You are a precise tool dispatcher. Reply with compact JSON only.",
-                toolsJson
-            )
+            // Needle's system turn holds session facts; a date line is what the
+            // reference runtime renders there.
+            val date = SimpleDateFormat("yyyy-MM-dd EEE", Locale.US).format(Date())
+            val init = CactusNative.initNative("date: $date", toolsJson)
             if (init < 0) {
                 lastError += "init returned $init: ${CactusNative.lastError()}"
                 ready = false
@@ -63,8 +70,13 @@ object CactusEngine {
         }
     }
 
-    suspend fun toolCall(prompt: String, toolsJson: String = "{}"): String = withContext(Dispatchers.IO) {
-        if (!ready) load(DependencyManagerHolder.get() ?: return@withContext "Cactus engine is not installed.", toolsJson)
+    suspend fun toolCall(prompt: String): String = withContext(Dispatchers.IO) {
+        if (!ready) {
+            load(
+                DependencyManagerHolder.get() ?: return@withContext "Cactus engine is not installed.",
+                activeToolsJson
+            )
+        }
         CactusNative.completeNative(prompt, 160)
     }
 
@@ -84,16 +96,39 @@ object CactusEngine {
         CactusNative.describeNative(rgb, w, h)
     }
 
-    /** JSON schema for the current tool list, fed to Needle 3. */
-    fun toolsJson(names: List<String>): String {
+    /**
+     * Needle 3 expects one minified JSON ARRAY of tool definitions, e.g.
+     * [{"name":"open_app","description":"...","parameters":{"type":"object",
+     * "properties":{...},"required":[...]}}]. A {"tools":[...]} wrapper is not
+     * recognised and makes Needle answer "no tools declared, returning the
+     * empty call" for every request.
+     */
+    fun toolsJson(tools: List<ToolDefinition>): String {
         val arr = JSONArray()
-        names.forEach { n ->
-            arr.put(JSONObject().apply {
-                put("name", n)
-                put("description", "Call $n with the required arguments")
-            })
+        // Needle was trained on small tool sets; accuracy drops past ~2 dozen.
+        tools.take(20).forEach { tool ->
+            val props = JSONObject()
+            val required = JSONArray()
+            tool.parameters.forEach { (paramName, param) ->
+                val prop = JSONObject()
+                    .put("type", param.type)
+                    .put("description", param.description)
+                param.enumValues?.let { values ->
+                    prop.put("enum", JSONArray(values))
+                }
+                props.put(paramName, prop)
+                if (param.required) required.put(paramName)
+            }
+            val schema = JSONObject()
+                .put("type", "object")
+                .put("properties", props)
+            if (required.length() > 0) schema.put("required", required)
+            arr.put(JSONObject()
+                .put("name", tool.name)
+                .put("description", tool.description)
+                .put("parameters", schema))
         }
-        return JSONObject().put("tools", arr).toString()
+        return arr.toString()
     }
 
     internal object DependencyManagerHolder {

@@ -34,6 +34,7 @@ import ai.antigem.A_N.slots.SlotRepository
 import ai.antigem.A_N.slots.ToolSlot
 import ai.antigem.A_N.slots.SkillSlot
 import ai.antigem.A_N.slots.SlotPack
+import ai.antigem.A_N.tool.RiskLevel
 import ai.antigem.A_N.ui.models.AvatarState
 import ai.antigem.A_N.ui.models.ChatMessage
 import ai.antigem.A_N.ui.models.ComponentUi
@@ -313,7 +314,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val instruction = IndianLanguages.replyInstruction(replyLang)
         generationJob = viewModelScope.launch {
             try {
-                val bossResult = bossAnswer("$instruction\n\n$text")
+                val bossResult = bossAnswer(text, instruction)
                 if (bossResult != null) {
                     finishMessage(assistantId, bossResult, MessageStatus.Done)
                     log("Boss dispatched to Cactus workers", "🪡")
@@ -757,7 +758,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _collaboration.value = enabled
         if (enabled) {
             CactusEngine.DependencyManagerHolder.instance = dependencies
-            CactusEngine.load(dependencies, CactusEngine.toolsJson(app.getToolRegistry().getAllTools().map { it.name }))
+            CactusEngine.load(dependencies, CactusEngine.toolsJson(app.getToolRegistry().getAllTools()))
             if (!CactusEngine.isReady()) {
                 _error.value = "Cactus workers could not start: ${CactusEngine.lastError()}"
             }
@@ -765,22 +766,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         log(if (enabled) "Needle 3 + Mirage collaboration on" else "Collaboration off", "🪡")
     }
 
-    private suspend fun bossAnswer(text: String): String? {
+    /**
+     * Needle 3 is a tool dispatcher, not a chat model. It answers with
+     * {"type":"call","function_calls":[{"name":...,"arguments":{...}}],...}
+     * or an empty call when nothing needs doing. Only a real, safe tool call is
+     * handled here; everything else falls through to Qwen so the user gets a
+     * natural-language answer instead of raw JSON on screen.
+     */
+    private suspend fun bossAnswer(text: String, instruction: String): String? {
         if (!_collaboration.value || !CactusEngine.isReady()) return null
-        val tools = app.getToolRegistry().getAllTools().map { it.name }
-        val json = CactusEngine.toolCall(text, CactusEngine.toolsJson(tools))
-        return try {
-            val obj = org.json.JSONObject(json)
-            val tool = obj.optString("tool", "").ifBlank { obj.optString("name", "") }
-            if (tool.isNotBlank()) {
-                val result = app.getToolRegistry().executeTool(tool, emptyMap())
-                val raw = if (result.success) "Ran $tool: ${result.data}" else "Tool failed: ${result.error}"
-                llm.reply("Turn this result into a short, natural reply: $raw", {})
-            } else {
-                llm.reply("Answer briefly and naturally: $json", {})
-            }
+        val raw = CactusEngine.toolCall(text)
+        val obj = try {
+            org.json.JSONObject(raw)
         } catch (_: Exception) {
-            json
+            return null
+        }
+        if (obj.optString("type", "call") != "call") return null
+        val calls = obj.optJSONArray("function_calls") ?: return null
+        if (calls.length() == 0) return null
+        val call = calls.getJSONObject(0)
+        val name = call.optString("name", "")
+        val tool = app.getToolRegistry().getTool(name) ?: return null
+        // The boss acts on its own, so never auto-run a tool that needs approval.
+        if (tool.riskLevel != RiskLevel.SAFE) return null
+        val argObj = call.optJSONObject("arguments") ?: org.json.JSONObject()
+        val args = HashMap<String, Any>()
+        argObj.keys().forEach { key -> args[key] = argObj.get(key) }
+        val result = app.getToolRegistry().executeTool(name, args)
+        val outcome = if (result.success) {
+            "Ran $name: ${result.data}"
+        } else {
+            "$name failed: ${result.error}"
+        }
+        return try {
+            llm.reply("$instruction\n\nTurn this result into a short, natural reply: $outcome", {})
+        } catch (_: Exception) {
+            null
         }
     }
 
